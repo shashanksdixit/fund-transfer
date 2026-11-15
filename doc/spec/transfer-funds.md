@@ -1,7 +1,7 @@
 # Feature: Transfer Funds
 
 - **Slug:** transfer-funds
-- **Status:** Draft            <!-- becomes Agreed only when the product owner says so -->
+- **Status:** Agreed           <!-- becomes Agreed only when the product owner says so -->
 - **Last updated:** 2026-11-15
 
 ## Story
@@ -165,8 +165,25 @@ A missing request identifier is enforced by the API contract as a required field
 | R8-E2 | Reference data | Transfer 100.00 INR from ACC-1001 to ACC-1002 with no request identifier | Rejected: a request identifier is required. No balance changes. |
 | R8-E3 | Same as R8-E1 | At 10:05, request REQ-0071 is submitted with a different amount: 2,000.00 INR from ACC-1001 to ACC-2001 | Rejected: the request identifier has already been used for a different transfer. No balance changes. The original transfer REQ-0071 is unaffected. |
 | R8-E4 | Same as R8-E1 | At 10:05, request REQ-0071 is submitted for a different source and destination: 1,000.00 INR from ACC-2001 to ACC-1002 | Rejected: the request identifier has already been used for a different transfer (identifiers are unique across the whole bank). No balance changes. |
-| R8-E5 | Today at 10:00, request REQ-0075 was accepted: 2,000.00 INR from ACC-2001 to ACC-1001 (ACC-2001 balance now 0.00 INR, ACC-1001 balance now 102,000.00 INR) | At 10:05, request REQ-0075 is submitted again with the same details | Not executed again. The customer receives the original accepted outcome, not "insufficient funds", because R8 is checked first. No balance changes: ACC-2001 stays at 0.00 INR, ACC-1001 at 102,000.00 INR. |
-| R8-E6 | Today at 09:00, request REQ-0076 (2,000.01 INR from ACC-2001 to ACC-1001) was rejected: insufficient funds. At 09:30, request REQ-0077 was accepted: 500.00 INR from ACC-1001 to ACC-2001 (ACC-2001 balance now 2,500.00 INR, ACC-1001 balance now 99,500.00 INR). | At 10:00, request REQ-0076 is submitted again: 2,000.01 INR from ACC-2001 to ACC-1001 | Evaluated as a new request (rejected requests are not remembered) and accepted. ACC-2001 balance becomes 499.99 INR; ACC-1001 balance becomes 101,500.01 INR. |
+| R8-E5 | Today at 10:00, request REQ-0075 was accepted: 2,000.00 INR from ACC-2001 to ACC-1001 (ACC-2001 balance now 0.00 INR, ACC-1001 balance now 102,000.00 INR) | At 10:05, request REQ-0075 is submitted again with the same details | Not executed again. The customer receives the original accepted outcome, not "insufficient funds in the source account", because R8 is checked first. No balance changes: ACC-2001 stays at 0.00 INR, ACC-1001 at 102,000.00 INR. |
+| R8-E6 | Today at 09:00, request REQ-0076 (2,000.01 INR from ACC-2001 to ACC-1001) was rejected: insufficient funds in the source account. At 09:30, request REQ-0077 was accepted: 500.00 INR from ACC-1001 to ACC-2001 (ACC-2001 balance now 2,500.00 INR, ACC-1001 balance now 99,500.00 INR). | At 10:00, request REQ-0076 is submitted again: 2,000.01 INR from ACC-2001 to ACC-1001 | Evaluated as a new request (rejected requests are not remembered) and accepted. ACC-2001 balance becomes 499.99 INR; ACC-1001 balance becomes 101,500.01 INR. |
+
+## Rejection reasons
+Acceptance tests and API error codes must use exactly these reasons.
+
+| Reason (exact text) | Rule | Checked by | Examples |
+|---------------------|------|------------|----------|
+| a request identifier is required | R8 | API contract (D26) | R8-E2 |
+| the request identifier has already been used for a different transfer | R8 | Business rule | R8-E3, R8-E4 |
+| the amount must be greater than zero | R1 | Business rule | R1-E3, R1-E4 |
+| the amount has more than 2 decimal places | R1 | Business rule | R1-E5 |
+| the source account does not exist | R2 | Business rule | R2-E2, R2-E6 |
+| the source account is frozen | R2 | Business rule | R2-E4, R3-E3 |
+| the destination account cannot receive transfers | R2, R4 | Business rule | R2-E3, R2-E5, R4-E3, R4-E4 |
+| the source and destination must be different accounts | R3 | Business rule | R3-E2 |
+| the currency does not match the source account | R4 | Business rule | R4-E2, R4-E5 |
+| insufficient funds in the source account | R5 | Business rule | R5-E3, R5-E4, R7-E2 |
+| the daily transfer limit of the source account would be exceeded | R6 | Business rule | R6-E2, R6-E3 |
 
 ## Decisions
 | ID | Question | Decision |
@@ -181,9 +198,9 @@ A missing request identifier is enforced by the API contract as a required field
 | D8 | How is a repeated request recognised? | The customer supplies a mandatory request identifier with every request. The same identifier with different details (accounts, amount or currency) is rejected, and the original transfer is unaffected. |
 | D9 | Does a resubmitted rejected request get its original rejection? | No. Only accepted transfers are remembered against their request identifier. A resubmitted rejected request is evaluated again as a new request. |
 | D10 | When several rules fail, how many reasons are reported? | Exactly one. R8 is checked first, then R1 to R6 in order; the first rule that fails gives the reason. |
-| D11 | Where does the missing-identifier requirement belong? | It is folded into R8 and checked first in the D10 order. The story keeps 8 rules. |
+| D11 | Where does the missing-identifier requirement belong? | It is folded into R8 as a business requirement; it is enforced by the API contract before any business rule (see D26). The story keeps 8 rules. |
 | D12 | Is a request identifier unique bank-wide or per account? | Unique across the whole bank. |
-| D13 | What does "the original outcome" contain? | Transfer details only: transfer identifier, request identifier, source account, destination account, amount, currency, status accepted, execution date/time. It never includes a balance, because the destination may belong to another customer. The same applies to rejection reasons: "insufficient funds" does not state the balance. |
+| D13 | What does "the original outcome" contain? | Transfer details only: transfer identifier, request identifier, source account, destination account, amount, currency, status accepted, execution date/time. It never includes a balance, because the destination may belong to another customer. The same applies to rejection reasons: "insufficient funds in the source account" does not state the balance. |
 | D14 | How are decimal places counted? | On the value, not on how it is written. 100 is accepted as 100.00, 10.5 as 10.50, and 10.000 as 10.00. 10.005 is rejected. |
 | D15 | Is there a business upper limit on the amount? | No; R5 and R6 already cap it. Any technical size limit is an API contract concern. |
 | D16 | Which R2 reason is reported when several apply? | The source is checked before the destination. For the source, "does not exist" is checked before "frozen". |
