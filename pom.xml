@@ -120,6 +120,11 @@
 					</execution>
 				</executions>
 			</plugin>
+			<plugin>
+				<!-- runs *IT classes (acceptance tests) in ./mvnw verify; version and executions come from the Boot parent -->
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+			</plugin>
 		</plugins>
 	</build>
 
