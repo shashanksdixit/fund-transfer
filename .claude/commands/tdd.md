@@ -31,6 +31,9 @@ The acceptance test is the outer loop. Your job is to make its failure **move on
 - Read time only through a clock out port whose adapter uses the `java.time.Clock` bean.
 - A new dependency or plugin needs my approval: stop and ask, naming it and why.
 - `./mvnw test` (all unit tests incl. ArchUnit) must be green at the end of every cycle.
+- **ArchUnit hardening:** if this run adds the first classes to a package that an ArchUnit rule covers with
+  `allowEmptyShould(true)`, add a final item to the test list that removes the flag from that rule (I approve
+  this kind of change to `HexagonalArchitectureTest` in advance).
 
 ## Phase 1 - Diagnose and plan (no files changed)
 1. Run the target acceptance test:
