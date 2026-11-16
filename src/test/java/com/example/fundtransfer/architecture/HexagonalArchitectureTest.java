@@ -18,17 +18,13 @@ class HexagonalArchitectureTest {
     static final ArchRule domain_depends_only_on_jdk = classes()
             .that().resideInAPackage(BASE + ".domain..")
             .should().onlyDependOnClassesThat().resideInAnyPackage("java..", BASE + ".domain..")
-            .because("the domain is the core of the hexagon and must stay pure Java, free of Spring, Jakarta and JPA")
-            // domain package has no classes yet; remove once the first domain class exists
-            .allowEmptyShould(true);
+            .because("the domain is the core of the hexagon and must stay pure Java, free of Spring, Jakarta and JPA");
 
     @ArchTest
     static final ArchRule application_depends_only_on_domain_and_jdk = classes()
             .that().resideInAPackage(BASE + ".application..")
             .should().onlyDependOnClassesThat().resideInAnyPackage("java..", BASE + ".domain..", BASE + ".application..")
-            .because("use cases and ports may only use the domain; frameworks and adapters are plugged in from outside via config")
-            // application packages have no classes yet; remove once the first port or service exists
-            .allowEmptyShould(true);
+            .because("use cases and ports may only use the domain; frameworks and adapters are plugged in from outside via config");
 
     @ArchTest
     static final ArchRule web_adapter_does_not_depend_on_persistence_adapter = noClasses()
