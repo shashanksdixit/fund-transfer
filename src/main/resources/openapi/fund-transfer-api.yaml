@@ -1,0 +1,600 @@
+openapi: 3.0.3
+info:
+  title: Fund Transfer API
+  version: 1.0.0
+  description: |
+    Internal fund transfers between accounts of the same bank.
+    Behaviour is specified in `doc/spec/transfer-funds.md` (status: Agreed). This contract validates
+    shape only; every business rule (R1..R8) is enforced by the domain and reported with its exact reason.
+
+    ## Design decisions
+    - **A1** `POST /transfers`, operationId `transferFunds`, tag `Transfers`; no base path or version in the path.
+    - **A2** The request identifier is a required body field `requestId` (business data, echoed in the outcome).
+    - **A3** `requestId`: string, pattern `^[A-Za-z0-9-]{1,64}$`, compared case-sensitively.
+    - **A4** An empty `requestId` (`""`) is treated as missing: 400 `REQUEST_ID_REQUIRED`.
+    - **A5** Account identifiers: pattern `^ACC-[0-9]{4,12}$`, case-sensitive (D18).
+    - **A6** Request fields `requestId`, `sourceAccountId`, `destinationAccountId`, `amount`, `currency`; all required (D26). Unknown fields are ignored.
+    - **A7** `amount` is a decimal string, pattern `^-?[0-9]{1,15}(\.[0-9]+)?$`. Zero, negative values and any number of decimals pass the contract so that R1 can reject them (D14). `currency` is a separate field.
+    - **A8** `currency`: enum `INR`, `USD` (D20).
+    - **A9** Technical size limits (D15): at most 15 integer digits; `amount` at most 40 characters.
+    - **A10** New transfer: 201. Resubmission of an accepted request (R8): 200 with the original outcome. Same body; no `Location` header.
+    - **A11** Outcome: `transferId`, `requestId`, `sourceAccountId`, `destinationAccountId`, `amount` (always 2 decimals), `currency`, `status` (`ACCEPTED`), `executedAt`. Never a balance (D13).
+    - **A12** `transferId`: UUID (D22).
+    - **A13** `executedAt`: RFC 3339 date-time, offset `+05:30` (Asia/Kolkata), second precision (D22).
+    - **A14** Contract violations (malformed JSON, missing field, pattern mismatch, unsupported currency): 400 `INVALID_REQUEST`, detail "the request is invalid", with extension `invalidParams` (`name`, `reason`). Exception: missing `requestId` gives 400 `REQUEST_ID_REQUIRED` with the spec reason. Clients and tests rely on `invalidParams[].name` only, never on `reason`.
+    - **A15** All business rejections: 422, distinguished by `code`.
+    - **A16** Errors are RFC 9457 Problem Details: `type` = `https://example.com/problems/<kebab-code>`, `title`, `status`, `detail` (exact spec reason), `instance` (`/transfers`), extension `code`.
+    - **A17** Unexpected errors: 500 `INTERNAL_ERROR`, detail "an unexpected error occurred".
+    - **A18** Request and success media type `application/json`; errors `application/problem+json`.
+
+    ## Rejection reasons
+    | Reason (`detail`) | Rule | HTTP status | code |
+    |---|---|---|---|
+    | a request identifier is required | R8 | 400 | REQUEST_ID_REQUIRED |
+    | the request identifier has already been used for a different transfer | R8 | 422 | REQUEST_ID_ALREADY_USED |
+    | the amount must be greater than zero | R1 | 422 | AMOUNT_NOT_POSITIVE |
+    | the amount has more than 2 decimal places | R1 | 422 | AMOUNT_TOO_MANY_DECIMALS |
+    | the source account does not exist | R2 | 422 | SOURCE_ACCOUNT_NOT_FOUND |
+    | the source account is frozen | R2 | 422 | SOURCE_ACCOUNT_FROZEN |
+    | the destination account cannot receive transfers | R2, R4 | 422 | DESTINATION_ACCOUNT_CANNOT_RECEIVE |
+    | the source and destination must be different accounts | R3 | 422 | SAME_ACCOUNT |
+    | the currency does not match the source account | R4 | 422 | SOURCE_CURRENCY_MISMATCH |
+    | insufficient funds in the source account | R5 | 422 | INSUFFICIENT_FUNDS |
+    | the daily transfer limit of the source account would be exceeded | R6 | 422 | DAILY_LIMIT_EXCEEDED |
+    | the request is invalid *(contract-level, not a spec reason)* | - | 400 | INVALID_REQUEST |
+    | an unexpected error occurred *(contract-level, not a spec reason)* | - | 500 | INTERNAL_ERROR |
+
+    Example keys are spec example IDs (e.g. `R7-E1`). Keys without an example ID (`invalid-currency`,
+    `internal-error`) are contract-level examples, not spec examples.
+servers:
+  - url: /
+tags:
+  - name: Transfers
+    description: Internal fund transfers between accounts of the same bank.
+paths:
+  /transfers:
+    post:
+      operationId: transferFunds
+      tags:
+        - Transfers
+      summary: Transfer funds between two accounts of the same bank
+      description: |
+        Moves `amount` in `currency` from the source account to the destination account.
+        Resubmitting an accepted request with the same `requestId` and the same details returns the
+        original outcome (200) without moving money again (R8). Rejected requests are not remembered.
+        Exactly one reason is reported: the contract is checked first, then R8, then R1 to R6.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferRequest'
+            examples:
+              R7-E1:
+                $ref: '#/components/examples/R7-E1-Request'
+              R1-E6:
+                $ref: '#/components/examples/R1-E6-Request'
+              R8-E1:
+                $ref: '#/components/examples/R8-E1-Request'
+              R8-E2:
+                $ref: '#/components/examples/R8-E2-Request'
+              R8-E3:
+                $ref: '#/components/examples/R8-E3-Request'
+              R1-E3:
+                $ref: '#/components/examples/R1-E3-Request'
+              R1-E5:
+                $ref: '#/components/examples/R1-E5-Request'
+              R2-E2:
+                $ref: '#/components/examples/R2-E2-Request'
+              R2-E4:
+                $ref: '#/components/examples/R2-E4-Request'
+              R2-E3:
+                $ref: '#/components/examples/R2-E3-Request'
+              R3-E2:
+                $ref: '#/components/examples/R3-E2-Request'
+              R4-E2:
+                $ref: '#/components/examples/R4-E2-Request'
+              R5-E3:
+                $ref: '#/components/examples/R5-E3-Request'
+              R6-E2:
+                $ref: '#/components/examples/R6-E2-Request'
+              invalid-currency:
+                $ref: '#/components/examples/invalid-currency-Request'
+      responses:
+        '201':
+          description: Transfer accepted and executed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferOutcome'
+              examples:
+                R7-E1:
+                  $ref: '#/components/examples/R7-E1-Outcome'
+                R1-E6:
+                  $ref: '#/components/examples/R1-E6-Outcome'
+        '200':
+          description: Resubmission of an already accepted request; the original outcome is returned and no money is moved (R8).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferOutcome'
+              examples:
+                R8-E1:
+                  $ref: '#/components/examples/R8-E1-Outcome'
+        '400':
+          description: Invalid request, refused by the contract before any business rule (REQUEST_ID_REQUIRED, INVALID_REQUEST).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                R8-E2:
+                  $ref: '#/components/examples/R8-E2-Problem'
+                invalid-currency:
+                  $ref: '#/components/examples/invalid-currency-Problem'
+        '422':
+          description: Transfer rejected by a business rule; no balance changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                R8-E3:
+                  $ref: '#/components/examples/R8-E3-Problem'
+                R1-E3:
+                  $ref: '#/components/examples/R1-E3-Problem'
+                R1-E5:
+                  $ref: '#/components/examples/R1-E5-Problem'
+                R2-E2:
+                  $ref: '#/components/examples/R2-E2-Problem'
+                R2-E4:
+                  $ref: '#/components/examples/R2-E4-Problem'
+                R2-E3:
+                  $ref: '#/components/examples/R2-E3-Problem'
+                R3-E2:
+                  $ref: '#/components/examples/R3-E2-Problem'
+                R4-E2:
+                  $ref: '#/components/examples/R4-E2-Problem'
+                R5-E3:
+                  $ref: '#/components/examples/R5-E3-Problem'
+                R6-E2:
+                  $ref: '#/components/examples/R6-E2-Problem'
+        '500':
+          description: Unexpected error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                internal-error:
+                  $ref: '#/components/examples/internal-error-Problem'
+components:
+  schemas:
+    AccountId:
+      type: string
+      description: Account identifier at this bank, compared exactly as written (D18).
+      pattern: '^ACC-[0-9]{4,12}$'
+      example: ACC-1001
+    RequestId:
+      type: string
+      description: |
+        Customer-supplied identifier, unique across the whole bank (D12), remembered forever for accepted
+        transfers (D24). Compared case-sensitively. Missing or empty gives REQUEST_ID_REQUIRED.
+      pattern: '^[A-Za-z0-9-]{1,64}$'
+      example: REQ-0061
+    Currency:
+      type: string
+      description: Supported transfer currencies (D20). Any other value is an invalid request.
+      enum:
+        - INR
+        - USD
+    TransferRequest:
+      type: object
+      required:
+        - requestId
+        - sourceAccountId
+        - destinationAccountId
+        - amount
+        - currency
+      properties:
+        requestId:
+          $ref: '#/components/schemas/RequestId'
+        sourceAccountId:
+          $ref: '#/components/schemas/AccountId'
+        destinationAccountId:
+          $ref: '#/components/schemas/AccountId'
+        amount:
+          type: string
+          description: |
+            Decimal amount as a string. Shape only: zero, negative values and any number of decimals pass the
+            contract and are judged by R1 (decimals counted on the value, D14). At most 15 integer digits and
+            40 characters (technical limits, D15).
+          pattern: '^-?[0-9]{1,15}(\.[0-9]+)?$'
+          maxLength: 40
+          example: '1234.56'
+        currency:
+          $ref: '#/components/schemas/Currency'
+    TransferOutcome:
+      type: object
+      description: Outcome of an accepted transfer (D13). Never contains a balance.
+      required:
+        - transferId
+        - requestId
+        - sourceAccountId
+        - destinationAccountId
+        - amount
+        - currency
+        - status
+        - executedAt
+      properties:
+        transferId:
+          type: string
+          format: uuid
+          description: New, unique identifier assigned by the bank (D22).
+        requestId:
+          $ref: '#/components/schemas/RequestId'
+        sourceAccountId:
+          $ref: '#/components/schemas/AccountId'
+        destinationAccountId:
+          $ref: '#/components/schemas/AccountId'
+        amount:
+          type: string
+          description: Transferred amount, always with exactly 2 decimals.
+          pattern: '^[0-9]{1,15}\.[0-9]{2}$'
+          example: '1234.56'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        status:
+          type: string
+          enum:
+            - ACCEPTED
+        executedAt:
+          type: string
+          format: date-time
+          description: Execution date/time, RFC 3339 with offset +05:30 (Asia/Kolkata), second precision.
+          example: '2026-11-15T10:00:00+05:30'
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details with extension fields `code` and `invalidParams`.
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - code
+      properties:
+        type:
+          type: string
+          format: uri
+          description: '`https://example.com/problems/<kebab-code>`'
+          example: https://example.com/problems/insufficient-funds
+        title:
+          type: string
+          description: Short, fixed summary of the problem type.
+          example: Insufficient funds
+        status:
+          type: integer
+          format: int32
+          description: HTTP status code.
+          example: 422
+        detail:
+          type: string
+          description: Exact rejection reason text from the spec.
+          example: insufficient funds in the source account
+        instance:
+          type: string
+          format: uri-reference
+          description: Request path.
+          example: /transfers
+        code:
+          type: string
+          description: Machine-readable reason, one per rejection reason.
+          enum:
+            - REQUEST_ID_REQUIRED
+            - REQUEST_ID_ALREADY_USED
+            - AMOUNT_NOT_POSITIVE
+            - AMOUNT_TOO_MANY_DECIMALS
+            - SOURCE_ACCOUNT_NOT_FOUND
+            - SOURCE_ACCOUNT_FROZEN
+            - DESTINATION_ACCOUNT_CANNOT_RECEIVE
+            - SAME_ACCOUNT
+            - SOURCE_CURRENCY_MISMATCH
+            - INSUFFICIENT_FUNDS
+            - DAILY_LIMIT_EXCEEDED
+            - INVALID_REQUEST
+            - INTERNAL_ERROR
+        invalidParams:
+          type: array
+          description: Present only when `code` is INVALID_REQUEST. Clients rely on `name` only.
+          items:
+            $ref: '#/components/schemas/InvalidParam'
+    InvalidParam:
+      type: object
+      required:
+        - name
+        - reason
+      properties:
+        name:
+          type: string
+          description: Name of the offending request field.
+          example: currency
+        reason:
+          type: string
+          description: Short technical message; informative only, never asserted on.
+          example: must be one of [INR, USD]
+  examples:
+    # ---------- Requests ----------
+    R7-E1-Request:
+      summary: R7-E1 - transfer 1,234.56 INR from ACC-1001 to ACC-2001
+      value:
+        requestId: REQ-0061
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-2001
+        amount: '1234.56'
+        currency: INR
+    R1-E6-Request:
+      summary: R1-E6 - 10.000 INR is accepted as 10.00 INR
+      value:
+        requestId: REQ-0006
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-1002
+        amount: '10.000'
+        currency: INR
+    R8-E1-Request:
+      summary: R8-E1 - resubmission of accepted REQ-0071 with the same details
+      value:
+        requestId: REQ-0071
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-2001
+        amount: '1000.00'
+        currency: INR
+    R8-E2-Request:
+      summary: R8-E2 - no request identifier
+      value:
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-1002
+        amount: '100.00'
+        currency: INR
+    R8-E3-Request:
+      summary: R8-E3 - REQ-0071 reused with a different amount
+      value:
+        requestId: REQ-0071
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-2001
+        amount: '2000.00'
+        currency: INR
+    R1-E3-Request:
+      summary: R1-E3 - amount 0.00
+      value:
+        requestId: REQ-0003
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-1002
+        amount: '0.00'
+        currency: INR
+    R1-E5-Request:
+      summary: R1-E5 - amount 10.005
+      value:
+        requestId: REQ-0005
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-1002
+        amount: '10.005'
+        currency: INR
+    R2-E2-Request:
+      summary: R2-E2 - source ACC-9999 does not exist
+      value:
+        requestId: REQ-0012
+        sourceAccountId: ACC-9999
+        destinationAccountId: ACC-1002
+        amount: '100.00'
+        currency: INR
+    R2-E4-Request:
+      summary: R2-E4 - source ACC-3001 is frozen
+      value:
+        requestId: REQ-0014
+        sourceAccountId: ACC-3001
+        destinationAccountId: ACC-1002
+        amount: '100.00'
+        currency: INR
+    R2-E3-Request:
+      summary: R2-E3 - destination ACC-9999 does not exist
+      value:
+        requestId: REQ-0013
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-9999
+        amount: '100.00'
+        currency: INR
+    R3-E2-Request:
+      summary: R3-E2 - same source and destination
+      value:
+        requestId: REQ-0022
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-1001
+        amount: '100.00'
+        currency: INR
+    R4-E2-Request:
+      summary: R4-E2 - USD from INR account ACC-1001
+      value:
+        requestId: REQ-0032
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-1002
+        amount: '100.00'
+        currency: USD
+    R5-E3-Request:
+      summary: R5-E3 - 2,000.01 INR from ACC-2001 (balance 2,000.00 INR)
+      value:
+        requestId: REQ-0043
+        sourceAccountId: ACC-2001
+        destinationAccountId: ACC-1001
+        amount: '2000.01'
+        currency: INR
+    R6-E2-Request:
+      summary: R6-E2 - 5,000.01 INR after 20,000.00 INR already sent today (limit 25,000.00 INR)
+      value:
+        requestId: REQ-0052
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-1002
+        amount: '5000.01'
+        currency: INR
+    invalid-currency-Request:
+      summary: Contract-level example (not a spec example) - unsupported currency EUR
+      value:
+        requestId: REQ-0901
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-1002
+        amount: '100.00'
+        currency: EUR
+    # ---------- Outcomes ----------
+    R7-E1-Outcome:
+      summary: R7-E1 - accepted
+      value:
+        transferId: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        requestId: REQ-0061
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-2001
+        amount: '1234.56'
+        currency: INR
+        status: ACCEPTED
+        executedAt: '2026-11-15T10:00:00+05:30'
+    R1-E6-Outcome:
+      summary: R1-E6 - accepted, amount normalised to 10.00
+      value:
+        transferId: 1b4e28ba-2fa1-41d2-883f-0016d3cca427
+        requestId: REQ-0006
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-1002
+        amount: '10.00'
+        currency: INR
+        status: ACCEPTED
+        executedAt: '2026-11-15T10:00:00+05:30'
+    R8-E1-Outcome:
+      summary: R8-E1 - original outcome of REQ-0071 (executed at 10:00, resubmitted at 10:05)
+      value:
+        transferId: 9a3f5c2e-6b1d-4f8a-b7e4-2c0d1e5f8a93
+        requestId: REQ-0071
+        sourceAccountId: ACC-1001
+        destinationAccountId: ACC-2001
+        amount: '1000.00'
+        currency: INR
+        status: ACCEPTED
+        executedAt: '2026-11-15T10:00:00+05:30'
+    # ---------- Problems ----------
+    R8-E2-Problem:
+      summary: R8-E2 - a request identifier is required
+      value:
+        type: https://example.com/problems/request-id-required
+        title: Request identifier required
+        status: 400
+        detail: a request identifier is required
+        instance: /transfers
+        code: REQUEST_ID_REQUIRED
+    invalid-currency-Problem:
+      summary: Contract-level example (not a spec example) - unsupported currency EUR
+      value:
+        type: https://example.com/problems/invalid-request
+        title: Invalid request
+        status: 400
+        detail: the request is invalid
+        instance: /transfers
+        code: INVALID_REQUEST
+        invalidParams:
+          - name: currency
+            reason: must be one of [INR, USD]
+    R8-E3-Problem:
+      summary: R8-E3 - the request identifier has already been used for a different transfer
+      value:
+        type: https://example.com/problems/request-id-already-used
+        title: Request identifier already used
+        status: 422
+        detail: the request identifier has already been used for a different transfer
+        instance: /transfers
+        code: REQUEST_ID_ALREADY_USED
+    R1-E3-Problem:
+      summary: R1-E3 - the amount must be greater than zero
+      value:
+        type: https://example.com/problems/amount-not-positive
+        title: Amount not positive
+        status: 422
+        detail: the amount must be greater than zero
+        instance: /transfers
+        code: AMOUNT_NOT_POSITIVE
+    R1-E5-Problem:
+      summary: R1-E5 - the amount has more than 2 decimal places
+      value:
+        type: https://example.com/problems/amount-too-many-decimals
+        title: Amount has too many decimal places
+        status: 422
+        detail: the amount has more than 2 decimal places
+        instance: /transfers
+        code: AMOUNT_TOO_MANY_DECIMALS
+    R2-E2-Problem:
+      summary: R2-E2 - the source account does not exist
+      value:
+        type: https://example.com/problems/source-account-not-found
+        title: Source account not found
+        status: 422
+        detail: the source account does not exist
+        instance: /transfers
+        code: SOURCE_ACCOUNT_NOT_FOUND
+    R2-E4-Problem:
+      summary: R2-E4 - the source account is frozen
+      value:
+        type: https://example.com/problems/source-account-frozen
+        title: Source account frozen
+        status: 422
+        detail: the source account is frozen
+        instance: /transfers
+        code: SOURCE_ACCOUNT_FROZEN
+    R2-E3-Problem:
+      summary: R2-E3 - the destination account cannot receive transfers
+      value:
+        type: https://example.com/problems/destination-account-cannot-receive
+        title: Destination account cannot receive transfers
+        status: 422
+        detail: the destination account cannot receive transfers
+        instance: /transfers
+        code: DESTINATION_ACCOUNT_CANNOT_RECEIVE
+    R3-E2-Problem:
+      summary: R3-E2 - the source and destination must be different accounts
+      value:
+        type: https://example.com/problems/same-account
+        title: Same source and destination account
+        status: 422
+        detail: the source and destination must be different accounts
+        instance: /transfers
+        code: SAME_ACCOUNT
+    R4-E2-Problem:
+      summary: R4-E2 - the currency does not match the source account
+      value:
+        type: https://example.com/problems/source-currency-mismatch
+        title: Currency does not match source account
+        status: 422
+        detail: the currency does not match the source account
+        instance: /transfers
+        code: SOURCE_CURRENCY_MISMATCH
+    R5-E3-Problem:
+      summary: R5-E3 - insufficient funds in the source account
+      value:
+        type: https://example.com/problems/insufficient-funds
+        title: Insufficient funds
+        status: 422
+        detail: insufficient funds in the source account
+        instance: /transfers
+        code: INSUFFICIENT_FUNDS
+    R6-E2-Problem:
+      summary: R6-E2 - the daily transfer limit of the source account would be exceeded
+      value:
+        type: https://example.com/problems/daily-limit-exceeded
+        title: Daily transfer limit exceeded
+        status: 422
+        detail: the daily transfer limit of the source account would be exceeded
+        instance: /transfers
+        code: DAILY_LIMIT_EXCEEDED
+    internal-error-Problem:
+      summary: Contract-level example (not a spec example) - unexpected error
+      value:
+        type: https://example.com/problems/internal-error
+        title: Internal error
+        status: 500
+        detail: an unexpected error occurred
+        instance: /transfers
+        code: INTERNAL_ERROR
