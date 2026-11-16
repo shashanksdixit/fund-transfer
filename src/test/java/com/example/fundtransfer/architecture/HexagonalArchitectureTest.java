@@ -38,9 +38,7 @@ class HexagonalArchitectureTest {
     static final ArchRule persistence_adapter_does_not_depend_on_web_adapter = noClasses()
             .that().resideInAPackage(BASE + ".adapter.out.persistence..")
             .should().dependOnClassesThat().resideInAPackage(BASE + ".adapter.in.web..")
-            .because("adapters talk to each other only through application ports, never directly")
-            // persistence adapter has no classes yet; remove once the first JPA entity or repository exists
-            .allowEmptyShould(true);
+            .because("adapters talk to each other only through application ports, never directly");
 
     @ArchTest
     static final ArchRule generated_api_only_used_by_web_adapter = classes()
@@ -54,15 +52,11 @@ class HexagonalArchitectureTest {
     static final ArchRule jpa_entities_only_in_persistence_adapter = classes()
             .that().areAnnotatedWith("jakarta.persistence.Entity")
             .should().resideInAPackage("..adapter.out.persistence..")
-            .because("domain objects are not JPA entities; persistence models live in the persistence adapter and are mapped there")
-            // no @Entity classes exist yet; remove once the first JPA entity exists
-            .allowEmptyShould(true);
+            .because("domain objects are not JPA entities; persistence models live in the persistence adapter and are mapped there");
 
     @ArchTest
     static final ArchRule no_cycles_between_top_level_packages = slices()
             .matching(BASE + ".(*)..")
             .should().beFreeOfCycles()
-            .because("cyclic dependencies between top-level packages would break the inward-pointing hexagonal layering")
-            // no top-level package contains classes yet; remove once domain/application/adapter classes exist
-            .allowEmptyShould(true);
+            .because("cyclic dependencies between top-level packages would break the inward-pointing hexagonal layering");
 }
