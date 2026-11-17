@@ -11,6 +11,8 @@ import java.time.Clock;
 import java.time.ZoneId;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Wires the transfer-funds use case and the system adapters it needs (clock, transfer id generation).
@@ -34,9 +36,12 @@ public class TransferConfiguration {
         return new UuidTransferIdGenerator();
     }
 
+    /** The only TransferFundsUseCase bean: the plain service wrapped in a transaction (D23). */
     @Bean
     TransferFundsUseCase transferFundsUseCase(AccountRepository accounts, TimeSource timeSource,
-            TransferIdGenerator transferIdGenerator) {
-        return new TransferFundsService(accounts, timeSource, transferIdGenerator);
+            TransferIdGenerator transferIdGenerator, PlatformTransactionManager transactionManager) {
+        return new TransactionalTransferFundsUseCase(
+                new TransferFundsService(accounts, timeSource, transferIdGenerator),
+                new TransactionTemplate(transactionManager));
     }
 }

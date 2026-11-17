@@ -64,6 +64,8 @@ Dependency rules (enforced by ArchUnit tests):
 - Time: inject the clock through an out port. Never call `Instant.now()` / `LocalDate.now()` directly.
 - Prefer Java records for value objects, commands, results. Constructor injection only.
 - Domain errors are specific exceptions (e.g. `InsufficientFundsException`), mapped to HTTP in the web adapter.
+- Domain exceptions are unchecked (extend `RuntimeException`): the transaction decorator in `config` rolls back
+  only on unchecked exceptions.
 
 ## Boundaries - ask before doing any of these
 - Adding or upgrading dependencies/plugins in `pom.xml`.

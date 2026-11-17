@@ -7,8 +7,8 @@ Remove an item only when a test covers it.
 |---|-----|-----------|
 | T1 | executedAt must have second precision (A13); live clock has sub-second precision | contract acceptance test: TestClock at 10:00:00.123 expects 2026-11-15T10:00:00+05:30 |
 | T2 | Bank time zone Asia/Kolkata defined twice (TransferConfiguration, TransferController) | refactor during R6 (day boundary needs the zone in the domain) |
-| T3 | No transaction around debit + credit (D23) | transaction wrapper in config; persistence/integration test |
 | T4 | Accepted transfers are not stored | R6 (daily total) and R8 (idempotency) |
 | T5 | Missing account gives bare orElseThrow (500) | R2 |
 | T6 | Outcome amount echoes the request scale (10.000) | R1-E6 |
 | T7 | Problem.invalidParams defaults to [] on every error; empty requestId must give REQUEST_ID_REQUIRED (A4) | contract acceptance tests |
+| T8 | Concurrent transfers on the same account can overdraw (lost update, no locking yet) | decide optimistic (@Version) vs pessimistic locking after R5; concurrency integration test |
