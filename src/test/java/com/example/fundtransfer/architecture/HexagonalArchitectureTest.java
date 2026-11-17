@@ -30,9 +30,7 @@ class HexagonalArchitectureTest {
     static final ArchRule web_adapter_does_not_depend_on_persistence_adapter = noClasses()
             .that().resideInAPackage(BASE + ".adapter.in.web..")
             .should().dependOnClassesThat().resideInAPackage(BASE + ".adapter.out.persistence..")
-            .because("adapters talk to each other only through application ports, never directly")
-            // web adapter has no classes yet; remove once the first controller exists
-            .allowEmptyShould(true);
+            .because("adapters talk to each other only through application ports, never directly");
 
     @ArchTest
     static final ArchRule persistence_adapter_does_not_depend_on_web_adapter = noClasses()
@@ -44,9 +42,7 @@ class HexagonalArchitectureTest {
     static final ArchRule generated_api_only_used_by_web_adapter = classes()
             .that().resideInAPackage("..adapter.in.web.generated..")
             .should().onlyBeAccessed().byAnyPackage("..adapter.in.web..")
-            .because("generated API interfaces and DTOs are a web concern and must not leak into the application or domain")
-            // no code is generated from the OpenAPI contract yet; remove once the generator is set up
-            .allowEmptyShould(true);
+            .because("generated API interfaces and DTOs are a web concern and must not leak into the application or domain");
 
     @ArchTest
     static final ArchRule jpa_entities_only_in_persistence_adapter = classes()
