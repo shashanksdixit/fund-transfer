@@ -1,0 +1,71 @@
+package com.example.fundtransfer.application.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.example.fundtransfer.application.port.in.TransferFundsCommand;
+import com.example.fundtransfer.application.port.in.TransferResult;
+import com.example.fundtransfer.application.port.out.InMemoryAccountRepository;
+import com.example.fundtransfer.application.port.out.TimeSource;
+import com.example.fundtransfer.application.port.out.TransferIdGenerator;
+import com.example.fundtransfer.domain.Account;
+import com.example.fundtransfer.domain.AccountId;
+import com.example.fundtransfer.domain.AccountStatus;
+import com.example.fundtransfer.domain.Currency;
+import com.example.fundtransfer.domain.Money;
+import com.example.fundtransfer.domain.RequestId;
+import com.example.fundtransfer.domain.TransferId;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class TransferFundsServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-15T04:30:00Z"); // 10:00 Asia/Kolkata
+    private static final TransferId TRANSFER_ID = new TransferId(UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7"));
+
+    private final InMemoryAccountRepository accounts = new InMemoryAccountRepository();
+    private final TimeSource timeSource = () -> NOW;
+    private final TransferIdGenerator transferIds = () -> TRANSFER_ID;
+    private final TransferFundsService service = new TransferFundsService(accounts, timeSource, transferIds);
+
+    @BeforeEach
+    void givenAccounts() {
+        accounts.save(account("ACC-1001", "100000.00", "25000.00"));
+        accounts.save(account("ACC-2001", "2000.00", "10000.00"));
+    }
+
+    @Test
+    void r7_e1_debits_source_and_credits_destination() {
+        service.transfer(r7e1Command());
+
+        assertThat(balanceOf("ACC-1001")).isEqualTo(inr("98765.44"));
+        assertThat(balanceOf("ACC-2001")).isEqualTo(inr("3234.56"));
+    }
+
+    @Test
+    void r7_e1_returns_outcome_with_new_transfer_id_and_execution_time() {
+        TransferResult result = service.transfer(r7e1Command());
+
+        assertThat(result).isEqualTo(new TransferResult(TRANSFER_ID, new RequestId("REQ-0061"),
+                new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("1234.56"), NOW));
+    }
+
+    private static TransferFundsCommand r7e1Command() {
+        return new TransferFundsCommand(new RequestId("REQ-0061"), new AccountId("ACC-1001"),
+                new AccountId("ACC-2001"), inr("1234.56"));
+    }
+
+    private Money balanceOf(String accountId) {
+        return accounts.findById(new AccountId(accountId)).orElseThrow().balance();
+    }
+
+    private static Account account(String id, String balance, String dailyLimit) {
+        return new Account(new AccountId(id), inr(balance), AccountStatus.ACTIVE, inr(dailyLimit));
+    }
+
+    private static Money inr(String amount) {
+        return new Money(new BigDecimal(amount), Currency.INR);
+    }
+}
