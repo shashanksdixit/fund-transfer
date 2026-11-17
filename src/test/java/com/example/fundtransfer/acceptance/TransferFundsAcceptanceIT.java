@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.fundtransfer.acceptance.support.AcceptanceTestBase;
 import com.example.fundtransfer.acceptance.support.ApiResponse;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,10 +19,112 @@ import org.springframework.http.MediaType;
 @DisplayName("Transfer funds")
 class TransferFundsAcceptanceIT extends AcceptanceTestBase {
 
+    /** Spec reference data: balances before any transfer. */
+    private static final Map<String, String> REFERENCE_BALANCES = Map.of(
+            "ACC-1001", "100000.00 INR",
+            "ACC-1002", "5000.00 INR",
+            "ACC-2001", "2000.00 INR",
+            "ACC-3001", "1000.00 INR",
+            "ACC-4001", "1000.00 USD");
+
+    /** Spec reference data: current date/time 2026-11-15 10:00 Asia/Kolkata, rendered per A13. */
+    private static final String SPEC_NOW = "2026-11-15T10:00:00+05:30";
+
     @BeforeEach
     void givenReferenceData() {
         accounts.givenReferenceAccounts();
     }
+
+    // ---------- R1: amount greater than zero, at most 2 decimal places ----------
+
+    @Test
+    @DisplayName("R1-E1: a transfer of 100.00 INR is accepted")
+    void r1_e1_transfer_of_100_is_accepted() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0001")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("100.00")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0001", "ACC-1001", "ACC-1002", "100.00", "INR");
+        assertBalances(Map.of("ACC-1001", "99900.00 INR", "ACC-1002", "5100.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R1-E2: 0.01 INR, the smallest valid amount, is accepted")
+    void r1_e2_smallest_valid_amount_is_accepted() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0002")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("0.01")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0002", "ACC-1001", "ACC-1002", "0.01", "INR");
+        assertBalances(Map.of("ACC-1001", "99999.99 INR", "ACC-1002", "5000.01 INR"));
+    }
+
+    @Test
+    @DisplayName("R1-E3: 0.00 INR is rejected: the amount must be greater than zero")
+    void r1_e3_zero_amount_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0003")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("0.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "AMOUNT_NOT_POSITIVE", "amount-not-positive",
+                "the amount must be greater than zero");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R1-E4: -50.00 INR is rejected: the amount must be greater than zero")
+    void r1_e4_negative_amount_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0004")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("-50.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "AMOUNT_NOT_POSITIVE", "amount-not-positive",
+                "the amount must be greater than zero");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R1-E5: 10.005 INR is rejected: the amount has more than 2 decimal places")
+    void r1_e5_more_than_2_decimals_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0005")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("10.005")
+                .currency("INR"));
+
+        assertRejected(response, 422, "AMOUNT_TOO_MANY_DECIMALS", "amount-too-many-decimals",
+                "the amount has more than 2 decimal places");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R1-E6: 10.000 INR is accepted as 10.00 INR")
+    void r1_e6_trailing_zero_decimals_are_accepted_as_2_decimals() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0006")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("10.000")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0006", "ACC-1001", "ACC-1002", "10.00", "INR");
+        assertBalances(Map.of("ACC-1001", "99990.00 INR", "ACC-1002", "5010.00 INR"));
+    }
+
+    // ---------- R7: debit and credit by exactly the amount ----------
 
     @Test
     @DisplayName("R7-E1: an accepted transfer debits the source, credits the destination and returns the full outcome")
@@ -34,6 +138,15 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
                 .amount("1234.56")
                 .currency("INR"));
 
+        assertAccepted(response, "REQ-0061", "ACC-1001", "ACC-2001", "1234.56", "INR");
+        assertBalances(Map.of("ACC-1001", "98765.44 INR", "ACC-2001", "3234.56 INR"));
+    }
+
+    // ---------- assertions (documents are the source of every expected value) ----------
+
+    /** A10, A11, A12, A13, A18: a new accepted transfer and its full outcome. */
+    private static void assertAccepted(ApiResponse response, String requestId, String source, String destination,
+            String amount, String currency) {
         assertThat(response.status()).as("A10: new transfer, body: %s", response.body()).isEqualTo(201);
         assertThat(MediaType.parseMediaType(response.contentType()).isCompatibleWith(MediaType.APPLICATION_JSON))
                 .as("A18: content type %s", response.contentType()).isTrue();
@@ -44,18 +157,39 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
         String transferId = (String) response.json("$.transferId");
         assertThat(UUID.fromString(transferId).toString()).as("A12: transferId is a UUID")
                 .isEqualToIgnoringCase(transferId);
-        assertThat(response.json("$.requestId")).isEqualTo("REQ-0061");
-        assertThat(response.json("$.sourceAccountId")).isEqualTo("ACC-1001");
-        assertThat(response.json("$.destinationAccountId")).isEqualTo("ACC-2001");
-        assertThat(response.json("$.amount")).isEqualTo("1234.56");
-        assertThat(response.json("$.currency")).isEqualTo("INR");
+        assertThat(response.json("$.requestId")).isEqualTo(requestId);
+        assertThat(response.json("$.sourceAccountId")).isEqualTo(source);
+        assertThat(response.json("$.destinationAccountId")).isEqualTo(destination);
+        assertThat(response.json("$.amount")).as("A11: always 2 decimals").isEqualTo(amount);
+        assertThat(response.json("$.currency")).isEqualTo(currency);
         assertThat(response.json("$.status")).isEqualTo("ACCEPTED");
-        assertThat(response.json("$.executedAt")).as("A13").isEqualTo("2026-11-15T10:00:00+05:30");
+        assertThat(response.json("$.executedAt")).as("A13").isEqualTo(SPEC_NOW);
+    }
 
-        assertThat(accounts.balanceOf("ACC-1001")).isEqualTo("98765.44 INR");
-        assertThat(accounts.balanceOf("ACC-2001")).isEqualTo("3234.56 INR");
-        assertThat(accounts.balanceOf("ACC-1002")).as("unchanged").isEqualTo("5000.00 INR");
-        assertThat(accounts.balanceOf("ACC-3001")).as("unchanged").isEqualTo("1000.00 INR");
-        assertThat(accounts.balanceOf("ACC-4001")).as("unchanged").isEqualTo("1000.00 USD");
+    /** A15, A16, A18: an RFC 9457 business rejection with the exact spec reason. */
+    private static void assertRejected(ApiResponse response, int status, String code, String typeSlug,
+            String detail) {
+        assertThat(response.status()).as("A15: body: %s", response.body()).isEqualTo(status);
+        assertThat(MediaType.parseMediaType(response.contentType())
+                .isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .as("A18: content type %s", response.contentType()).isTrue();
+
+        assertThat(response.jsonKeys()).as("A16: problem fields only, no invalidParams (T7)")
+                .containsExactlyInAnyOrder("type", "title", "status", "detail", "instance", "code");
+        assertThat(response.json("$.type")).as("A16").isEqualTo("https://example.com/problems/" + typeSlug);
+        assertThat((String) response.json("$.title")).as("A16: title present").isNotBlank();
+        assertThat(response.json("$.status")).as("A16: body status equals HTTP status").isEqualTo(status);
+        assertThat(response.json("$.detail")).as("spec rejection reason").isEqualTo(detail);
+        assertThat(response.json("$.instance")).as("A16").isEqualTo("/transfers");
+        assertThat(response.json("$.code")).isEqualTo(code);
+    }
+
+    /** Balances of all reference accounts: the given changes, every other account unchanged. */
+    private void assertBalances(Map<String, String> changed) {
+        Map<String, String> expected = new LinkedHashMap<>(REFERENCE_BALANCES);
+        expected.putAll(changed);
+        expected.forEach((account, balance) -> assertThat(accounts.balanceOf(account))
+                .as(changed.containsKey(account) ? "balance of %s" : "%s unchanged", account)
+                .isEqualTo(balance));
     }
 }
