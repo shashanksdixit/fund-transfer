@@ -34,6 +34,8 @@ The acceptance test is the outer loop. Your job is to make its failure **move on
 - **ArchUnit hardening:** if this run adds the first classes to a package that an ArchUnit rule covers with
   `allowEmptyShould(true)`, add a final item to the test list that removes the flag from that rule (I approve
   this kind of change to `HexagonalArchitectureTest` in advance).
+- **Order for a green build:** order the test list so that every new Spring bean's dependencies exist and are
+  wired before the bean itself is added (otherwise the application context, and `./mvnw test`, goes red).
 
 ## Phase 1 - Diagnose and plan (no files changed)
 1. Run the target acceptance test:

@@ -75,3 +75,4 @@ Dependency rules (enforced by ArchUnit tests):
 ## When finishing a task
 Report: files changed, tests run with pass/fail counts, and any assumption you made.
 If a rule in the spec is ambiguous, stop and ask instead of guessing.
+Read `doc/backlog.md` before planning; if your work closes or reveals a gap, say so in your report.
