@@ -97,6 +97,8 @@
 							<generatorName>spring</generatorName>
 							<apiPackage>com.example.fundtransfer.adapter.in.web.generated.api</apiPackage>
 							<modelPackage>com.example.fundtransfer.adapter.in.web.generated.model</modelPackage>
+							<!-- TransferRequestDto, CurrencyDto, ...: no name clash with domain types -->
+							<modelNameSuffix>Dto</modelNameSuffix>
 							<!-- interfaces and models only: no supporting files (ApiUtil, README, pom, application class) -->
 							<generateSupportingFiles>false</generateSupportingFiles>
 							<generateApiTests>false</generateApiTests>
