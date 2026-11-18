@@ -8,8 +8,11 @@ import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.AmountNotPositiveException;
 import com.example.fundtransfer.domain.AmountTooManyDecimalsException;
 import com.example.fundtransfer.domain.Currency;
+import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.RequestId;
+import com.example.fundtransfer.domain.SourceAccountFrozenException;
+import com.example.fundtransfer.domain.SourceAccountNotFoundException;
 import com.example.fundtransfer.domain.TransferId;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -101,6 +104,51 @@ class TransferControllerTest {
                          "title":"Amount has too many decimal places","status":422,
                          "detail":"the amount has more than 2 decimal places","instance":"/transfers",
                          "code":"AMOUNT_TOO_MANY_DECIMALS"}
+                        """);
+    }
+
+    @Test
+    void r2_e2_source_account_not_found_is_422_problem() {
+        useCase.willThrow(new SourceAccountNotFoundException());
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/source-account-not-found",
+                         "title":"Source account not found","status":422,
+                         "detail":"the source account does not exist","instance":"/transfers",
+                         "code":"SOURCE_ACCOUNT_NOT_FOUND"}
+                        """);
+    }
+
+    @Test
+    void r2_e4_source_account_frozen_is_422_problem() {
+        useCase.willThrow(new SourceAccountFrozenException());
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/source-account-frozen",
+                         "title":"Source account frozen","status":422,
+                         "detail":"the source account is frozen","instance":"/transfers",
+                         "code":"SOURCE_ACCOUNT_FROZEN"}
+                        """);
+    }
+
+    @Test
+    void r2_e3_destination_cannot_receive_is_422_problem() {
+        useCase.willThrow(new DestinationAccountCannotReceiveException());
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/destination-account-cannot-receive",
+                         "title":"Destination account cannot receive transfers","status":422,
+                         "detail":"the destination account cannot receive transfers","instance":"/transfers",
+                         "code":"DESTINATION_ACCOUNT_CANNOT_RECEIVE"}
                         """);
     }
 

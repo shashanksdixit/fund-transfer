@@ -41,6 +41,9 @@ class TransferRejectionHandler {
         return switch (reason) {
             case AMOUNT_NOT_POSITIVE -> "Amount not positive";
             case AMOUNT_TOO_MANY_DECIMALS -> "Amount has too many decimal places";
+            case SOURCE_ACCOUNT_NOT_FOUND -> "Source account not found";
+            case SOURCE_ACCOUNT_FROZEN -> "Source account frozen";
+            case DESTINATION_ACCOUNT_CANNOT_RECEIVE -> "Destination account cannot receive transfers";
         };
     }
 }
