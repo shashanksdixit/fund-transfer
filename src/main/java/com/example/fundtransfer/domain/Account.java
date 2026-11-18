@@ -10,6 +10,16 @@ public record Account(AccountId id, Money balance, AccountStatus status, Money d
         return withBalance(balance.plus(amount));
     }
 
+    /** R2, D5: only an ACTIVE account can send; a FROZEN one cannot. */
+    public boolean canSend() {
+        return status == AccountStatus.ACTIVE;
+    }
+
+    /** R2, D5: only an ACTIVE account can receive; a FROZEN one cannot. */
+    public boolean canReceive() {
+        return status == AccountStatus.ACTIVE;
+    }
+
     private Account withBalance(Money newBalance) {
         return new Account(id, newBalance, status, dailyTransferLimit);
     }

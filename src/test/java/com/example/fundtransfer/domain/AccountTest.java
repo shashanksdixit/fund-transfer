@@ -28,4 +28,28 @@ class AccountTest {
 
         assertThat(credited).isEqualTo(accountWithBalance("3234.56"));
     }
+
+    private static Account accountWithStatus(AccountStatus status) {
+        return new Account(new AccountId("ACC-1001"), inr("100000.00"), status, inr("25000.00"));
+    }
+
+    @Test
+    void active_account_can_send() {
+        assertThat(accountWithStatus(AccountStatus.ACTIVE).canSend()).isTrue();
+    }
+
+    @Test
+    void frozen_account_cannot_send() {
+        assertThat(accountWithStatus(AccountStatus.FROZEN).canSend()).isFalse();
+    }
+
+    @Test
+    void active_account_can_receive() {
+        assertThat(accountWithStatus(AccountStatus.ACTIVE).canReceive()).isTrue();
+    }
+
+    @Test
+    void frozen_account_cannot_receive() {
+        assertThat(accountWithStatus(AccountStatus.FROZEN).canReceive()).isFalse();
+    }
 }
