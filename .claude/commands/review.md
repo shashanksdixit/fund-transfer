@@ -77,3 +77,5 @@ For every point, look for concrete evidence in the diff. Skip a point only if no
 5. **What is good:** 2-4 concrete strengths (so they are kept).
 
 Then stop. Do not fix anything.
+
+Note: always add --ignore-cr-at-eol to every git diff command; changes that only affect line endings are not findings.
