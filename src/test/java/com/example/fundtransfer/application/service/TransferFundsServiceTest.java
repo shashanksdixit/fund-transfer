@@ -13,8 +13,11 @@ import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.AmountNotPositiveException;
 import com.example.fundtransfer.domain.AccountStatus;
 import com.example.fundtransfer.domain.Currency;
+import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.RequestId;
+import com.example.fundtransfer.domain.SourceAccountFrozenException;
+import com.example.fundtransfer.domain.SourceAccountNotFoundException;
 import com.example.fundtransfer.domain.TransferId;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -36,6 +39,7 @@ class TransferFundsServiceTest {
     void givenAccounts() {
         accounts.save(account("ACC-1001", "100000.00", "25000.00"));
         accounts.save(account("ACC-2001", "2000.00", "10000.00"));
+        accounts.save(new Account(new AccountId("ACC-3001"), inr("1000.00"), AccountStatus.FROZEN, inr("25000.00")));
     }
 
     @Test
@@ -72,6 +76,52 @@ class TransferFundsServiceTest {
         assertThat(result.amount()).isEqualTo(inr("10.00"));
         assertThat(balanceOf("ACC-1001")).isEqualTo(inr("99990.00"));
         assertThat(balanceOf("ACC-2001")).isEqualTo(inr("2010.00"));
+    }
+
+    @Test
+    void r2_e2_unknown_source_is_rejected_and_no_balance_changes() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0012", "ACC-9999", "ACC-2001")))
+                .isInstanceOf(SourceAccountNotFoundException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r2_e3_unknown_destination_is_rejected_and_no_balance_changes() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0013", "ACC-1001", "ACC-9999")))
+                .isInstanceOf(DestinationAccountCannotReceiveException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r2_e4_frozen_source_is_rejected_and_no_balance_changes() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0014", "ACC-3001", "ACC-2001")))
+                .isInstanceOf(SourceAccountFrozenException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r2_e5_frozen_destination_is_rejected_and_no_balance_changes() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0015", "ACC-1001", "ACC-3001")))
+                .isInstanceOf(DestinationAccountCannotReceiveException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r2_e6_unknown_source_is_reported_before_frozen_destination() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0016", "ACC-9999", "ACC-3001")))
+                .isInstanceOf(SourceAccountNotFoundException.class);
+        assertNoBalanceChanged();
+    }
+
+    private static TransferFundsCommand command(String requestId, String source, String destination) {
+        return new TransferFundsCommand(new RequestId(requestId), new AccountId(source),
+                new AccountId(destination), inr("100.00"));
+    }
+
+    private void assertNoBalanceChanged() {
+        assertThat(balanceOf("ACC-1001")).isEqualTo(inr("100000.00"));
+        assertThat(balanceOf("ACC-2001")).isEqualTo(inr("2000.00"));
+        assertThat(balanceOf("ACC-3001")).isEqualTo(inr("1000.00"));
     }
 
     private static TransferFundsCommand r7e1Command() {
