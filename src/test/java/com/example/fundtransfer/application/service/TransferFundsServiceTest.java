@@ -1,6 +1,7 @@
 package com.example.fundtransfer.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.fundtransfer.application.port.in.TransferFundsCommand;
 import com.example.fundtransfer.application.port.in.TransferResult;
@@ -9,6 +10,7 @@ import com.example.fundtransfer.application.port.out.TimeSource;
 import com.example.fundtransfer.application.port.out.TransferIdGenerator;
 import com.example.fundtransfer.domain.Account;
 import com.example.fundtransfer.domain.AccountId;
+import com.example.fundtransfer.domain.AmountNotPositiveException;
 import com.example.fundtransfer.domain.AccountStatus;
 import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.Money;
@@ -50,6 +52,26 @@ class TransferFundsServiceTest {
 
         assertThat(result).isEqualTo(new TransferResult(TRANSFER_ID, new RequestId("REQ-0061"),
                 new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("1234.56"), NOW));
+    }
+
+    @Test
+    void r1_e4_invalid_amount_is_rejected_and_no_balance_changes() {
+        TransferFundsCommand negativeAmount = new TransferFundsCommand(new RequestId("REQ-0004"),
+                new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("-50.00"));
+
+        assertThatThrownBy(() -> service.transfer(negativeAmount)).isInstanceOf(AmountNotPositiveException.class);
+        assertThat(balanceOf("ACC-1001")).isEqualTo(inr("100000.00"));
+        assertThat(balanceOf("ACC-2001")).isEqualTo(inr("2000.00"));
+    }
+
+    @Test
+    void r1_e6_normalised_amount_is_moved_and_returned() {
+        TransferResult result = service.transfer(new TransferFundsCommand(new RequestId("REQ-0006"),
+                new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("10.000")));
+
+        assertThat(result.amount()).isEqualTo(inr("10.00"));
+        assertThat(balanceOf("ACC-1001")).isEqualTo(inr("99990.00"));
+        assertThat(balanceOf("ACC-2001")).isEqualTo(inr("2010.00"));
     }
 
     private static TransferFundsCommand r7e1Command() {

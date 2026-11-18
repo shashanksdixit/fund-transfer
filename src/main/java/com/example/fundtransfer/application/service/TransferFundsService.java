@@ -7,6 +7,8 @@ import com.example.fundtransfer.application.port.out.AccountRepository;
 import com.example.fundtransfer.application.port.out.TimeSource;
 import com.example.fundtransfer.application.port.out.TransferIdGenerator;
 import com.example.fundtransfer.domain.Account;
+import com.example.fundtransfer.domain.Money;
+import com.example.fundtransfer.domain.TransferAmount;
 
 public class TransferFundsService implements TransferFundsUseCase {
 
@@ -22,11 +24,12 @@ public class TransferFundsService implements TransferFundsUseCase {
 
     @Override
     public TransferResult transfer(TransferFundsCommand command) {
+        Money amount = new TransferAmount(command.amount()).value();
         Account source = accounts.findById(command.sourceAccountId()).orElseThrow();
         Account destination = accounts.findById(command.destinationAccountId()).orElseThrow();
-        accounts.save(source.debit(command.amount()));
-        accounts.save(destination.credit(command.amount()));
+        accounts.save(source.debit(amount));
+        accounts.save(destination.credit(amount));
         return new TransferResult(transferIds.next(), command.requestId(), command.sourceAccountId(),
-                command.destinationAccountId(), command.amount(), timeSource.now());
+                command.destinationAccountId(), amount, timeSource.now());
     }
 }
