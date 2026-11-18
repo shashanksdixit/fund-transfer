@@ -124,6 +124,97 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
         assertBalances(Map.of("ACC-1001", "99990.00 INR", "ACC-1002", "5010.00 INR"));
     }
 
+    // ---------- R2: source and destination exist and are active ----------
+
+    @Test
+    @DisplayName("R2-E1: a transfer to another customer's account is accepted")
+    void r2_e1_transfer_to_another_customers_account_is_accepted() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0011")
+                .from("ACC-1001")
+                .to("ACC-2001")
+                .amount("500.00")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0011", "ACC-1001", "ACC-2001", "500.00", "INR");
+        assertBalances(Map.of("ACC-1001", "99500.00 INR", "ACC-2001", "2500.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R2-E2: an unknown source account is rejected: the source account does not exist")
+    void r2_e2_unknown_source_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0012")
+                .from("ACC-9999")
+                .to("ACC-1002")
+                .amount("100.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "SOURCE_ACCOUNT_NOT_FOUND", "source-account-not-found",
+                "the source account does not exist");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R2-E3: an unknown destination account is rejected: the destination account cannot receive transfers")
+    void r2_e3_unknown_destination_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0013")
+                .from("ACC-1001")
+                .to("ACC-9999")
+                .amount("100.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "DESTINATION_ACCOUNT_CANNOT_RECEIVE", "destination-account-cannot-receive",
+                "the destination account cannot receive transfers");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R2-E4: a frozen source account is rejected: the source account is frozen")
+    void r2_e4_frozen_source_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0014")
+                .from("ACC-3001")
+                .to("ACC-1002")
+                .amount("100.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "SOURCE_ACCOUNT_FROZEN", "source-account-frozen",
+                "the source account is frozen");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R2-E5: a frozen destination account is rejected: the destination account cannot receive transfers")
+    void r2_e5_frozen_destination_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0015")
+                .from("ACC-1001")
+                .to("ACC-3001")
+                .amount("100.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "DESTINATION_ACCOUNT_CANNOT_RECEIVE", "destination-account-cannot-receive",
+                "the destination account cannot receive transfers");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R2-E6: an unknown source is reported before a frozen destination: the source account does not exist")
+    void r2_e6_unknown_source_is_checked_before_frozen_destination() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0016")
+                .from("ACC-9999")
+                .to("ACC-3001")
+                .amount("100.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "SOURCE_ACCOUNT_NOT_FOUND", "source-account-not-found",
+                "the source account does not exist");
+        assertBalances(Map.of());
+    }
+
     // ---------- R7: debit and credit by exactly the amount ----------
 
     @Test
