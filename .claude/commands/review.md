@@ -79,3 +79,6 @@ For every point, look for concrete evidence in the diff. Skip a point only if no
 Then stop. Do not fix anything.
 
 Note: always add --ignore-cr-at-eol to every git diff command; changes that only affect line endings are not findings.
+
+Note: if the argument is `all`, do not use a diff. Review every tracked file instead (`git ls-files`),
+skipping the Maven wrapper (`mvnw`, `mvnw.cmd`, `.mvn/`) and anything under `target/`.
