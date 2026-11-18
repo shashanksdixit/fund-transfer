@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.example.fundtransfer.application.port.in.TransferFundsCommand;
 import com.example.fundtransfer.application.port.in.TransferResult;
 import com.example.fundtransfer.domain.AccountId;
+import com.example.fundtransfer.domain.AmountNotPositiveException;
+import com.example.fundtransfer.domain.AmountTooManyDecimalsException;
 import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.RequestId;
@@ -12,6 +14,7 @@ import com.example.fundtransfer.domain.TransferId;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -35,6 +38,11 @@ class TransferControllerTest {
 
     @Autowired
     private CapturingTransferFundsUseCase useCase;
+
+    @BeforeEach
+    void resetFake() {
+        useCase.reset();
+    }
 
     @Test
     void r7_e1_request_is_passed_to_use_case_as_command() {
@@ -64,6 +72,35 @@ class TransferControllerTest {
                         {"transferId":"7c9e6679-7425-40de-944b-e07fc1f90ae7","requestId":"REQ-0061",
                          "sourceAccountId":"ACC-1001","destinationAccountId":"ACC-2001","amount":"1234.56",
                          "currency":"INR","status":"ACCEPTED","executedAt":"2026-11-15T10:00:00+05:30"}
+                        """);
+    }
+
+    @Test
+    void r1_e3_amount_not_positive_is_422_problem() {
+        useCase.willThrow(new AmountNotPositiveException());
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/amount-not-positive","title":"Amount not positive",
+                         "status":422,"detail":"the amount must be greater than zero","instance":"/transfers",
+                         "code":"AMOUNT_NOT_POSITIVE"}
+                        """);
+    }
+
+    @Test
+    void r1_e5_amount_too_many_decimals_is_422_problem() {
+        useCase.willThrow(new AmountTooManyDecimalsException());
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/amount-too-many-decimals",
+                         "title":"Amount has too many decimal places","status":422,
+                         "detail":"the amount has more than 2 decimal places","instance":"/transfers",
+                         "code":"AMOUNT_TOO_MANY_DECIMALS"}
                         """);
     }
 
