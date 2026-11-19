@@ -262,6 +262,84 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
         assertBalances(Map.of());
     }
 
+    // ---------- R4: transfer currency equals both accounts' currency ----------
+
+    @Test
+    @DisplayName("R4-E1: a transfer in INR between two INR accounts is accepted")
+    void r4_e1_matching_currencies_is_accepted() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0031")
+                .from("ACC-1001")
+                .to("ACC-2001")
+                .amount("300.00")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0031", "ACC-1001", "ACC-2001", "300.00", "INR");
+        assertBalances(Map.of("ACC-1001", "99700.00 INR", "ACC-2001", "2300.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R4-E2: USD from an INR source is rejected: the currency does not match the source account")
+    void r4_e2_currency_not_matching_source_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0032")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("100.00")
+                .currency("USD"));
+
+        assertRejected(response, 422, "SOURCE_CURRENCY_MISMATCH", "source-currency-mismatch",
+                "the currency does not match the source account");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R4-E3: INR to a USD destination is rejected: the destination account cannot receive transfers")
+    void r4_e3_currency_not_matching_destination_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0033")
+                .from("ACC-1001")
+                .to("ACC-4001")
+                .amount("100.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "DESTINATION_ACCOUNT_CANNOT_RECEIVE", "destination-account-cannot-receive",
+                "the destination account cannot receive transfers");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R4-E4: USD from a USD source to an INR destination is rejected: "
+            + "the destination account cannot receive transfers")
+    void r4_e4_source_matches_but_destination_does_not_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0034")
+                .from("ACC-4001")
+                .to("ACC-1001")
+                .amount("100.00")
+                .currency("USD"));
+
+        assertRejected(response, 422, "DESTINATION_ACCOUNT_CANNOT_RECEIVE", "destination-account-cannot-receive",
+                "the destination account cannot receive transfers");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R4-E5: USD from an INR source to a USD destination is rejected: "
+            + "the currency does not match the source account (source before destination)")
+    void r4_e5_source_currency_is_checked_before_destination_currency() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0035")
+                .from("ACC-1001")
+                .to("ACC-4001")
+                .amount("100.00")
+                .currency("USD"));
+
+        assertRejected(response, 422, "SOURCE_CURRENCY_MISMATCH", "source-currency-mismatch",
+                "the currency does not match the source account");
+        assertBalances(Map.of());
+    }
+
     // ---------- R7: debit and credit by exactly the amount ----------
 
     @Test
