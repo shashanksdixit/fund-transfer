@@ -1,6 +1,7 @@
 package com.example.fundtransfer.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
@@ -51,5 +52,13 @@ class AccountTest {
     @Test
     void frozen_account_cannot_receive() {
         assertThat(accountWithStatus(AccountStatus.FROZEN).canReceive()).isFalse();
+    }
+
+    @Test
+    void daily_limit_currency_must_equal_balance_currency() {
+        Money usdLimit = new Money(new BigDecimal("25000.00"), Currency.USD);
+
+        assertThatThrownBy(() -> new Account(new AccountId("ACC-1001"), inr("100000.00"), AccountStatus.ACTIVE, usdLimit))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

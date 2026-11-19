@@ -2,6 +2,14 @@ package com.example.fundtransfer.domain;
 
 public record Account(AccountId id, Money balance, AccountStatus status, Money dailyTransferLimit) {
 
+    /** An account holds one currency: its daily limit is in the balance currency. A mismatch is a programming error. */
+    public Account {
+        if (dailyTransferLimit.currency() != balance.currency()) {
+            throw new IllegalArgumentException("daily transfer limit currency " + dailyTransferLimit.currency()
+                    + " differs from balance currency " + balance.currency());
+        }
+    }
+
     public Account debit(Money amount) {
         return withBalance(balance.minus(amount));
     }
