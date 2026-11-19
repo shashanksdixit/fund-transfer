@@ -9,7 +9,6 @@ import com.example.fundtransfer.application.port.in.TransferFundsUseCase;
 import com.example.fundtransfer.application.port.in.TransferResult;
 import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.Currency;
-import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.RequestId;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -44,7 +43,8 @@ public class TransferController implements TransfersApi {
                 new RequestId(request.getRequestId()),
                 new AccountId(request.getSourceAccountId()),
                 new AccountId(request.getDestinationAccountId()),
-                new Money(new BigDecimal(request.getAmount()), Currency.valueOf(request.getCurrency().name())));
+                new BigDecimal(request.getAmount()),
+                Currency.valueOf(request.getCurrency().name()));
     }
 
     private static TransferOutcomeDto toOutcome(TransferResult result) {

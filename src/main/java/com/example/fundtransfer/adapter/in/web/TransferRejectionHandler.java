@@ -1,6 +1,7 @@
 package com.example.fundtransfer.adapter.in.web;
 
 import com.example.fundtransfer.adapter.in.web.generated.model.ProblemDto;
+import com.example.fundtransfer.adapter.in.web.generated.model.ProblemDto.CodeEnum;
 import com.example.fundtransfer.domain.RejectionReason;
 import com.example.fundtransfer.domain.TransferRejectedException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,30 +21,42 @@ class TransferRejectionHandler {
 
     private static final String PROBLEM_TYPE_BASE = "https://example.com/problems/";
 
+    /** The contract's code and fixed title (A16) for one rejection reason. */
+    private record ProblemKind(CodeEnum code, String title) {
+
+        /** A16: type is {@code https://example.com/problems/<kebab-code>}, derived from the contract code. */
+        URI type() {
+            return URI.create(PROBLEM_TYPE_BASE + code.getValue().toLowerCase(Locale.ROOT).replace('_', '-'));
+        }
+    }
+
     @ExceptionHandler(TransferRejectedException.class)
     ResponseEntity<ProblemDto> rejected(TransferRejectedException rejection, HttpServletRequest request) {
         RejectionReason reason = rejection.reason();
+        ProblemKind kind = kindOf(reason);
         ProblemDto problem = new ProblemDto(
-                URI.create(PROBLEM_TYPE_BASE + reason.name().toLowerCase(Locale.ROOT).replace('_', '-')),
-                titleOf(reason),
+                kind.type(),
+                kind.title(),
                 HttpStatus.UNPROCESSABLE_CONTENT.value(),
                 reason.text(),
-                ProblemDto.CodeEnum.valueOf(reason.name()))
+                kind.code())
                 .instance(request.getRequestURI());
-        problem.setInvalidParams(null); // A16: absent for business rejections (field is @JsonInclude NON_NULL)
+        problem.setInvalidParams(null); // A14: invalidParams only for contract violations (field is @JsonInclude NON_NULL)
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(problem);
     }
 
-    /** Short, fixed summary per problem type (A16); exhaustive, so a new reason without a title does not compile. */
-    private static String titleOf(RejectionReason reason) {
+    /** One exhaustive mapping: a new reason without a contract code and title does not compile. */
+    private static ProblemKind kindOf(RejectionReason reason) {
         return switch (reason) {
-            case AMOUNT_NOT_POSITIVE -> "Amount not positive";
-            case AMOUNT_TOO_MANY_DECIMALS -> "Amount has too many decimal places";
-            case SOURCE_ACCOUNT_NOT_FOUND -> "Source account not found";
-            case SOURCE_ACCOUNT_FROZEN -> "Source account frozen";
-            case DESTINATION_ACCOUNT_CANNOT_RECEIVE -> "Destination account cannot receive transfers";
+            case AMOUNT_NOT_POSITIVE -> new ProblemKind(CodeEnum.AMOUNT_NOT_POSITIVE, "Amount not positive");
+            case AMOUNT_TOO_MANY_DECIMALS ->
+                    new ProblemKind(CodeEnum.AMOUNT_TOO_MANY_DECIMALS, "Amount has too many decimal places");
+            case SOURCE_ACCOUNT_NOT_FOUND -> new ProblemKind(CodeEnum.SOURCE_ACCOUNT_NOT_FOUND, "Source account not found");
+            case SOURCE_ACCOUNT_FROZEN -> new ProblemKind(CodeEnum.SOURCE_ACCOUNT_FROZEN, "Source account frozen");
+            case DESTINATION_ACCOUNT_CANNOT_RECEIVE -> new ProblemKind(CodeEnum.DESTINATION_ACCOUNT_CANNOT_RECEIVE,
+                    "Destination account cannot receive transfers");
         };
     }
 }

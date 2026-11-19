@@ -28,7 +28,7 @@ public class TransferFundsService implements TransferFundsUseCase {
 
     @Override
     public TransferResult transfer(TransferFundsCommand command) {
-        Money amount = new TransferAmount(command.amount()).value();
+        Money amount = TransferAmount.of(command.amount(), command.currency()).value();
         Account source = sourceAccount(command.sourceAccountId());
         Account destination = destinationAccount(command.destinationAccountId());
         accounts.save(source.debit(amount));

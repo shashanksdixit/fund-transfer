@@ -61,7 +61,7 @@ class TransferFundsServiceTest {
     @Test
     void r1_e4_invalid_amount_is_rejected_and_no_balance_changes() {
         TransferFundsCommand negativeAmount = new TransferFundsCommand(new RequestId("REQ-0004"),
-                new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("-50.00"));
+                new AccountId("ACC-1001"), new AccountId("ACC-2001"), new BigDecimal("-50.00"), Currency.INR);
 
         assertThatThrownBy(() -> service.transfer(negativeAmount)).isInstanceOf(AmountNotPositiveException.class);
         assertThat(balanceOf("ACC-1001")).isEqualTo(inr("100000.00"));
@@ -71,7 +71,7 @@ class TransferFundsServiceTest {
     @Test
     void r1_e6_normalised_amount_is_moved_and_returned() {
         TransferResult result = service.transfer(new TransferFundsCommand(new RequestId("REQ-0006"),
-                new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("10.000")));
+                new AccountId("ACC-1001"), new AccountId("ACC-2001"), new BigDecimal("10.000"), Currency.INR));
 
         assertThat(result.amount()).isEqualTo(inr("10.00"));
         assertThat(balanceOf("ACC-1001")).isEqualTo(inr("99990.00"));
@@ -113,9 +113,19 @@ class TransferFundsServiceTest {
         assertNoBalanceChanged();
     }
 
+    @Test
+    void d10_invalid_amount_is_reported_before_unknown_source() {
+        TransferFundsCommand zeroFromUnknownSource = new TransferFundsCommand(new RequestId("REQ-0017"),
+                new AccountId("ACC-9999"), new AccountId("ACC-2001"), new BigDecimal("0.00"), Currency.INR);
+
+        assertThatThrownBy(() -> service.transfer(zeroFromUnknownSource))
+                .isInstanceOf(AmountNotPositiveException.class);
+        assertNoBalanceChanged();
+    }
+
     private static TransferFundsCommand command(String requestId, String source, String destination) {
         return new TransferFundsCommand(new RequestId(requestId), new AccountId(source),
-                new AccountId(destination), inr("100.00"));
+                new AccountId(destination), new BigDecimal("100.00"), Currency.INR);
     }
 
     private void assertNoBalanceChanged() {
@@ -126,7 +136,7 @@ class TransferFundsServiceTest {
 
     private static TransferFundsCommand r7e1Command() {
         return new TransferFundsCommand(new RequestId("REQ-0061"), new AccountId("ACC-1001"),
-                new AccountId("ACC-2001"), inr("1234.56"));
+                new AccountId("ACC-2001"), new BigDecimal("1234.56"), Currency.INR);
     }
 
     private Money balanceOf(String accountId) {

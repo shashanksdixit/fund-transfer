@@ -3,7 +3,7 @@ package com.example.fundtransfer.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.example.fundtransfer.acceptance.support.DatabaseCleaner;
+import com.example.fundtransfer.support.DatabaseCleaner;
 import com.example.fundtransfer.adapter.out.persistence.AccountPersistenceAdapter;
 import com.example.fundtransfer.application.port.in.TransferFundsCommand;
 import com.example.fundtransfer.application.port.in.TransferFundsUseCase;
@@ -91,7 +91,7 @@ class TransactionalTransferFundsUseCaseTest {
                 new RequestId("req-d23"),
                 new AccountId("ACC-1001"),
                 new AccountId("ACC-2001"),
-                inr("1234.56"))))
+                new BigDecimal("1234.56"), Currency.INR)))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("simulated crash");
 

@@ -55,7 +55,8 @@ class TransferControllerTest {
                 new RequestId("REQ-0061"),
                 new AccountId("ACC-1001"),
                 new AccountId("ACC-2001"),
-                new Money(new BigDecimal("1234.56"), Currency.INR)));
+                new BigDecimal("1234.56"),
+                Currency.INR));
     }
 
     @Test
@@ -79,7 +80,7 @@ class TransferControllerTest {
     }
 
     @Test
-    void r1_e3_amount_not_positive_is_422_problem() {
+    void amount_not_positive_is_422_problem() {
         useCase.willThrow(new AmountNotPositiveException());
 
         assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
@@ -93,7 +94,7 @@ class TransferControllerTest {
     }
 
     @Test
-    void r1_e5_amount_too_many_decimals_is_422_problem() {
+    void amount_too_many_decimals_is_422_problem() {
         useCase.willThrow(new AmountTooManyDecimalsException());
 
         assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
@@ -108,7 +109,7 @@ class TransferControllerTest {
     }
 
     @Test
-    void r2_e2_source_account_not_found_is_422_problem() {
+    void source_account_not_found_is_422_problem() {
         useCase.willThrow(new SourceAccountNotFoundException());
 
         assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
@@ -123,7 +124,7 @@ class TransferControllerTest {
     }
 
     @Test
-    void r2_e4_source_account_frozen_is_422_problem() {
+    void source_account_frozen_is_422_problem() {
         useCase.willThrow(new SourceAccountFrozenException());
 
         assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
@@ -138,7 +139,7 @@ class TransferControllerTest {
     }
 
     @Test
-    void r2_e3_destination_cannot_receive_is_422_problem() {
+    void destination_account_cannot_receive_is_422_problem() {
         useCase.willThrow(new DestinationAccountCannotReceiveException());
 
         assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
