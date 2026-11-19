@@ -1,7 +1,6 @@
 package com.example.fundtransfer.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -27,15 +26,9 @@ class HexagonalArchitectureTest {
             .because("use cases and ports may only use the domain; frameworks and adapters are plugged in from outside via config");
 
     @ArchTest
-    static final ArchRule web_adapter_does_not_depend_on_persistence_adapter = noClasses()
-            .that().resideInAPackage(BASE + ".adapter.in.web..")
-            .should().dependOnClassesThat().resideInAPackage(BASE + ".adapter.out.persistence..")
-            .because("adapters talk to each other only through application ports, never directly");
-
-    @ArchTest
-    static final ArchRule persistence_adapter_does_not_depend_on_web_adapter = noClasses()
-            .that().resideInAPackage(BASE + ".adapter.out.persistence..")
-            .should().dependOnClassesThat().resideInAPackage(BASE + ".adapter.in.web..")
+    static final ArchRule adapters_do_not_depend_on_each_other = slices()
+            .matching(BASE + ".adapter.(*).(*)..")
+            .should().notDependOnEachOther()
             .because("adapters talk to each other only through application ports, never directly");
 
     @ArchTest

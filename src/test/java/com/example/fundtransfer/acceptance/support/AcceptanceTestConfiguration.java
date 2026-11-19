@@ -1,6 +1,7 @@
 package com.example.fundtransfer.acceptance.support;
 
 import com.example.fundtransfer.application.port.out.AccountRepository;
+import com.example.fundtransfer.support.DatabaseCleaner;
 import javax.sql.DataSource;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
