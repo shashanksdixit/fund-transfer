@@ -215,6 +215,53 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
         assertBalances(Map.of());
     }
 
+    // ---------- R3: source and destination must be different accounts ----------
+
+    @Test
+    @DisplayName("R3-E1: a transfer between two different accounts of the same owner is accepted")
+    void r3_e1_different_accounts_of_same_owner_is_accepted() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0021")
+                .from("ACC-1002")
+                .to("ACC-1001")
+                .amount("200.00")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0021", "ACC-1002", "ACC-1001", "200.00", "INR");
+        assertBalances(Map.of("ACC-1002", "4800.00 INR", "ACC-1001", "100200.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R3-E2: the same source and destination account is rejected: "
+            + "the source and destination must be different accounts")
+    void r3_e2_same_source_and_destination_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0022")
+                .from("ACC-1001")
+                .to("ACC-1001")
+                .amount("100.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "SAME_ACCOUNT", "same-account",
+                "the source and destination must be different accounts");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R3-E3: a frozen account sending to itself is rejected: the source account is frozen (R2 before R3)")
+    void r3_e3_frozen_source_is_checked_before_same_account() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0023")
+                .from("ACC-3001")
+                .to("ACC-3001")
+                .amount("100.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "SOURCE_ACCOUNT_FROZEN", "source-account-frozen",
+                "the source account is frozen");
+        assertBalances(Map.of());
+    }
+
     // ---------- R7: debit and credit by exactly the amount ----------
 
     @Test
