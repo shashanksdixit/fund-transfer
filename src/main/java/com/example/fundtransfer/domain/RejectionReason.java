@@ -9,7 +9,8 @@ public enum RejectionReason {
     AMOUNT_TOO_MANY_DECIMALS("the amount has more than 2 decimal places"),
     SOURCE_ACCOUNT_NOT_FOUND("the source account does not exist"),
     SOURCE_ACCOUNT_FROZEN("the source account is frozen"),
-    DESTINATION_ACCOUNT_CANNOT_RECEIVE("the destination account cannot receive transfers");
+    DESTINATION_ACCOUNT_CANNOT_RECEIVE("the destination account cannot receive transfers"),
+    SAME_ACCOUNT("the source and destination must be different accounts");
 
     private final String text;
 

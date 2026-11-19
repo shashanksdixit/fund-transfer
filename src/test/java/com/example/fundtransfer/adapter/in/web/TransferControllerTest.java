@@ -11,6 +11,7 @@ import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.RequestId;
+import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
 import com.example.fundtransfer.domain.TransferId;
@@ -150,6 +151,21 @@ class TransferControllerTest {
                          "title":"Destination account cannot receive transfers","status":422,
                          "detail":"the destination account cannot receive transfers","instance":"/transfers",
                          "code":"DESTINATION_ACCOUNT_CANNOT_RECEIVE"}
+                        """);
+    }
+
+    @Test
+    void same_account_is_422_problem() {
+        useCase.willThrow(new SameAccountException());
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/same-account",
+                         "title":"Same source and destination account","status":422,
+                         "detail":"the source and destination must be different accounts","instance":"/transfers",
+                         "code":"SAME_ACCOUNT"}
                         """);
     }
 

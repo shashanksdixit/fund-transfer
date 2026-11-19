@@ -57,6 +57,7 @@ class TransferRejectionHandler {
             case SOURCE_ACCOUNT_FROZEN -> new ProblemKind(CodeEnum.SOURCE_ACCOUNT_FROZEN, "Source account frozen");
             case DESTINATION_ACCOUNT_CANNOT_RECEIVE -> new ProblemKind(CodeEnum.DESTINATION_ACCOUNT_CANNOT_RECEIVE,
                     "Destination account cannot receive transfers");
+            case SAME_ACCOUNT -> new ProblemKind(CodeEnum.SAME_ACCOUNT, "Same source and destination account");
         };
     }
 }

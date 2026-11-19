@@ -10,6 +10,7 @@ import com.example.fundtransfer.domain.Account;
 import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.Money;
+import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
 import com.example.fundtransfer.domain.TransferAmount;
@@ -31,6 +32,7 @@ public class TransferFundsService implements TransferFundsUseCase {
         Money amount = TransferAmount.of(command.amount(), command.currency()).value();
         Account source = sourceAccount(command.sourceAccountId());
         Account destination = destinationAccount(command.destinationAccountId());
+        requireDifferentAccounts(source, destination);
         accounts.save(source.debit(amount));
         accounts.save(destination.credit(amount));
         return new TransferResult(transferIds.next(), command.requestId(), command.sourceAccountId(),
@@ -44,6 +46,13 @@ public class TransferFundsService implements TransferFundsUseCase {
             throw new SourceAccountFrozenException();
         }
         return source;
+    }
+
+    /** R3, D10: checked after R2; identifiers are compared exactly as written (D18). */
+    private static void requireDifferentAccounts(Account source, Account destination) {
+        if (source.id().equals(destination.id())) {
+            throw new SameAccountException();
+        }
     }
 
     /** R2, D17: any destination problem gives the one neutral reason. */

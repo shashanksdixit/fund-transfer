@@ -16,6 +16,7 @@ import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.RequestId;
+import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
 import com.example.fundtransfer.domain.TransferId;
@@ -110,6 +111,20 @@ class TransferFundsServiceTest {
     void r2_e6_unknown_source_is_reported_before_frozen_destination() {
         assertThatThrownBy(() -> service.transfer(command("REQ-0016", "ACC-9999", "ACC-3001")))
                 .isInstanceOf(SourceAccountNotFoundException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r3_e2_same_source_and_destination_is_rejected_and_no_balance_changes() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0022", "ACC-1001", "ACC-1001")))
+                .isInstanceOf(SameAccountException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r3_e3_frozen_source_is_reported_before_same_account() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0023", "ACC-3001", "ACC-3001")))
+                .isInstanceOf(SourceAccountFrozenException.class);
         assertNoBalanceChanged();
     }
 
