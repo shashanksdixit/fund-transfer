@@ -162,7 +162,7 @@ class TransferFundsServiceTest {
     }
 
     @Test
-    void r4_e5_source_currency_is_reported_before_destination_currency() {
+    void r4_e5_currency_not_matching_source_is_rejected_although_destination_matches() {
         assertThatThrownBy(() -> service.transfer(command("REQ-0035", "ACC-1001", "ACC-4001", Currency.USD)))
                 .isInstanceOf(SourceCurrencyMismatchException.class);
         assertNoBalanceChanged();

@@ -123,10 +123,10 @@ A mismatch with the destination gives the neutral reason. The source currency is
 | ID | Given | When | Then |
 |----|-------|------|------|
 | R4-E1 | Reference data | Transfer 300.00 INR from ACC-1001 (INR) to ACC-2001 (INR), request REQ-0031 | Accepted. ACC-1001 balance becomes 99,700.00 INR; ACC-2001 balance becomes 2,300.00 INR. |
-| R4-E2 | Reference data | Transfer 100.00 USD from ACC-1001 (INR) to ACC-1002 (INR), request REQ-0032 | Rejected: the currency does not match the source account. No balance changes. |
+| R4-E2 | Reference data | Transfer 100.00 USD from ACC-1001 (INR) to ACC-1002 (INR), request REQ-0032 | Rejected: the currency does not match the source account (both accounts mismatch; the source is checked before the destination, D19). No balance changes. |
 | R4-E3 | Reference data | Transfer 100.00 INR from ACC-1001 (INR) to ACC-4001 (USD), request REQ-0033 | Rejected: the destination account cannot receive transfers. No balance changes. |
 | R4-E4 | Reference data | Transfer 100.00 USD from ACC-4001 (USD) to ACC-1001 (INR), request REQ-0034 | Rejected: the destination account cannot receive transfers (the source currency matches, the destination's does not). No balance changes. |
-| R4-E5 | Reference data | Transfer 100.00 USD from ACC-1001 (INR) to ACC-4001 (USD), request REQ-0035 | Rejected: the currency does not match the source account (the source is checked before the destination). No balance changes. |
+| R4-E5 | Reference data | Transfer 100.00 USD from ACC-1001 (INR) to ACC-4001 (USD), request REQ-0035 | Rejected: the currency does not match the source account. No balance changes. |
 
 ### R5 - The source account's balance must be at least the transfer amount (no overdraft).
 The reason never states the balance (D13).

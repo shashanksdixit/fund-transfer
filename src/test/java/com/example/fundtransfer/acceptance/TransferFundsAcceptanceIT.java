@@ -279,8 +279,9 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
     }
 
     @Test
-    @DisplayName("R4-E2: USD from an INR source is rejected: the currency does not match the source account")
-    void r4_e2_currency_not_matching_source_is_rejected() {
+    @DisplayName("R4-E2: USD from an INR source to an INR destination is rejected: "
+            + "the currency does not match the source account (both mismatch; source before destination)")
+    void r4_e2_currency_not_matching_source_is_reported_before_destination_mismatch() {
         ApiResponse response = transferApi.submit(aTransfer()
                 .requestId("REQ-0032")
                 .from("ACC-1001")
@@ -326,8 +327,8 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
 
     @Test
     @DisplayName("R4-E5: USD from an INR source to a USD destination is rejected: "
-            + "the currency does not match the source account (source before destination)")
-    void r4_e5_source_currency_is_checked_before_destination_currency() {
+            + "the currency does not match the source account although the destination matches")
+    void r4_e5_currency_not_matching_source_is_rejected_although_destination_matches() {
         ApiResponse response = transferApi.submit(aTransfer()
                 .requestId("REQ-0035")
                 .from("ACC-1001")
