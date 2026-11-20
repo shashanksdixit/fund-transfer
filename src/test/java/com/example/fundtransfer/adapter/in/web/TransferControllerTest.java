@@ -14,6 +14,7 @@ import com.example.fundtransfer.domain.RequestId;
 import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
+import com.example.fundtransfer.domain.SourceCurrencyMismatchException;
 import com.example.fundtransfer.domain.TransferId;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -166,6 +167,21 @@ class TransferControllerTest {
                          "title":"Same source and destination account","status":422,
                          "detail":"the source and destination must be different accounts","instance":"/transfers",
                          "code":"SAME_ACCOUNT"}
+                        """);
+    }
+
+    @Test
+    void source_currency_mismatch_is_422_problem() {
+        useCase.willThrow(new SourceCurrencyMismatchException());
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/source-currency-mismatch",
+                         "title":"Currency does not match source account","status":422,
+                         "detail":"the currency does not match the source account","instance":"/transfers",
+                         "code":"SOURCE_CURRENCY_MISMATCH"}
                         """);
     }
 

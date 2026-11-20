@@ -58,6 +58,8 @@ class TransferRejectionHandler {
             case DESTINATION_ACCOUNT_CANNOT_RECEIVE -> new ProblemKind(CodeEnum.DESTINATION_ACCOUNT_CANNOT_RECEIVE,
                     "Destination account cannot receive transfers");
             case SAME_ACCOUNT -> new ProblemKind(CodeEnum.SAME_ACCOUNT, "Same source and destination account");
+            case SOURCE_CURRENCY_MISMATCH ->
+                    new ProblemKind(CodeEnum.SOURCE_CURRENCY_MISMATCH, "Currency does not match source account");
         };
     }
 }

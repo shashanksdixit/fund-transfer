@@ -10,7 +10,8 @@ public enum RejectionReason {
     SOURCE_ACCOUNT_NOT_FOUND("the source account does not exist"),
     SOURCE_ACCOUNT_FROZEN("the source account is frozen"),
     DESTINATION_ACCOUNT_CANNOT_RECEIVE("the destination account cannot receive transfers"),
-    SAME_ACCOUNT("the source and destination must be different accounts");
+    SAME_ACCOUNT("the source and destination must be different accounts"),
+    SOURCE_CURRENCY_MISMATCH("the currency does not match the source account");
 
     private final String text;
 

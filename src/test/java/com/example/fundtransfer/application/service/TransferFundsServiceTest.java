@@ -19,6 +19,7 @@ import com.example.fundtransfer.domain.RequestId;
 import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
+import com.example.fundtransfer.domain.SourceCurrencyMismatchException;
 import com.example.fundtransfer.domain.TransferId;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -41,6 +42,7 @@ class TransferFundsServiceTest {
         accounts.save(account("ACC-1001", "100000.00", "25000.00"));
         accounts.save(account("ACC-2001", "2000.00", "10000.00"));
         accounts.save(new Account(new AccountId("ACC-3001"), inr("1000.00"), AccountStatus.FROZEN, inr("25000.00")));
+        accounts.save(new Account(new AccountId("ACC-4001"), usd("1000.00"), AccountStatus.ACTIVE, usd("1000.00")));
     }
 
     @Test
@@ -138,6 +140,47 @@ class TransferFundsServiceTest {
         assertNoBalanceChanged();
     }
 
+    @Test
+    void r4_e2_currency_not_matching_source_is_rejected_and_no_balance_changes() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0032", "ACC-1001", "ACC-2001", Currency.USD)))
+                .isInstanceOf(SourceCurrencyMismatchException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r4_e3_currency_not_matching_destination_is_rejected_and_no_balance_changes() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0033", "ACC-1001", "ACC-4001", Currency.INR)))
+                .isInstanceOf(DestinationAccountCannotReceiveException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r4_e4_destination_currency_mismatch_is_rejected_although_source_matches() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0034", "ACC-4001", "ACC-1001", Currency.USD)))
+                .isInstanceOf(DestinationAccountCannotReceiveException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r4_e5_source_currency_is_reported_before_destination_currency() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0035", "ACC-1001", "ACC-4001", Currency.USD)))
+                .isInstanceOf(SourceCurrencyMismatchException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void d10_same_account_is_reported_before_currency_mismatch() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0036", "ACC-1001", "ACC-1001", Currency.USD)))
+                .isInstanceOf(SameAccountException.class);
+        assertNoBalanceChanged();
+    }
+
+    private static TransferFundsCommand command(String requestId, String source, String destination,
+            Currency currency) {
+        return new TransferFundsCommand(new RequestId(requestId), new AccountId(source),
+                new AccountId(destination), new BigDecimal("100.00"), currency);
+    }
+
     private static TransferFundsCommand command(String requestId, String source, String destination) {
         return new TransferFundsCommand(new RequestId(requestId), new AccountId(source),
                 new AccountId(destination), new BigDecimal("100.00"), Currency.INR);
@@ -147,6 +190,7 @@ class TransferFundsServiceTest {
         assertThat(balanceOf("ACC-1001")).isEqualTo(inr("100000.00"));
         assertThat(balanceOf("ACC-2001")).isEqualTo(inr("2000.00"));
         assertThat(balanceOf("ACC-3001")).isEqualTo(inr("1000.00"));
+        assertThat(balanceOf("ACC-4001")).isEqualTo(usd("1000.00"));
     }
 
     private static TransferFundsCommand r7e1Command() {
@@ -164,5 +208,9 @@ class TransferFundsServiceTest {
 
     private static Money inr(String amount) {
         return new Money(new BigDecimal(amount), Currency.INR);
+    }
+
+    private static Money usd(String amount) {
+        return new Money(new BigDecimal(amount), Currency.USD);
     }
 }

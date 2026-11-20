@@ -8,11 +8,13 @@ import com.example.fundtransfer.application.port.out.TimeSource;
 import com.example.fundtransfer.application.port.out.TransferIdGenerator;
 import com.example.fundtransfer.domain.Account;
 import com.example.fundtransfer.domain.AccountId;
+import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
+import com.example.fundtransfer.domain.SourceCurrencyMismatchException;
 import com.example.fundtransfer.domain.TransferAmount;
 
 public class TransferFundsService implements TransferFundsUseCase {
@@ -33,6 +35,7 @@ public class TransferFundsService implements TransferFundsUseCase {
         Account source = sourceAccount(command.sourceAccountId());
         Account destination = destinationAccount(command.destinationAccountId());
         requireDifferentAccounts(source, destination);
+        requireSameCurrency(source, destination, command.currency());
         accounts.save(source.debit(amount));
         accounts.save(destination.credit(amount));
         return new TransferResult(transferIds.next(), command.requestId(), command.sourceAccountId(),
@@ -52,6 +55,19 @@ public class TransferFundsService implements TransferFundsUseCase {
     private static void requireDifferentAccounts(Account source, Account destination) {
         if (source.id().equals(destination.id())) {
             throw new SameAccountException();
+        }
+    }
+
+    /**
+     * R4, D19: checked after R3 and before any balance changes. The source is checked before the destination;
+     * a destination mismatch gives the one neutral reason (D17).
+     */
+    private static void requireSameCurrency(Account source, Account destination, Currency currency) {
+        if (source.balance().currency() != currency) {
+            throw new SourceCurrencyMismatchException();
+        }
+        if (destination.balance().currency() != currency) {
+            throw new DestinationAccountCannotReceiveException();
         }
     }
 
