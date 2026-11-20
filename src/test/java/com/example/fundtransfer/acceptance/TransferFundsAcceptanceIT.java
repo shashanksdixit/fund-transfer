@@ -341,6 +341,66 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
         assertBalances(Map.of());
     }
 
+    // ---------- R5: source balance must cover the amount (no overdraft) ----------
+
+    @Test
+    @DisplayName("R5-E1: 1,500.00 INR from ACC-2001 (balance 2,000.00) is accepted")
+    void r5_e1_transfer_within_balance_is_accepted() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0041")
+                .from("ACC-2001")
+                .to("ACC-1001")
+                .amount("1500.00")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0041", "ACC-2001", "ACC-1001", "1500.00", "INR");
+        assertBalances(Map.of("ACC-2001", "500.00 INR", "ACC-1001", "101500.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R5-E2: exactly the full balance of 2,000.00 INR is accepted")
+    void r5_e2_transfer_of_exactly_the_full_balance_is_accepted() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0042")
+                .from("ACC-2001")
+                .to("ACC-1001")
+                .amount("2000.00")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0042", "ACC-2001", "ACC-1001", "2000.00", "INR");
+        assertBalances(Map.of("ACC-2001", "0.00 INR", "ACC-1001", "102000.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R5-E3: 2,000.01 INR from ACC-2001 is rejected: insufficient funds in the source account")
+    void r5_e3_transfer_above_balance_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0043")
+                .from("ACC-2001")
+                .to("ACC-1001")
+                .amount("2000.01")
+                .currency("INR"));
+
+        assertRejected(response, 422, "INSUFFICIENT_FUNDS", "insufficient-funds",
+                "insufficient funds in the source account");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R5-E4: 10,000.01 INR is rejected: insufficient funds in the source account (R5 before R6)")
+    void r5_e4_insufficient_funds_is_reported_before_daily_limit() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0044")
+                .from("ACC-2001")
+                .to("ACC-1001")
+                .amount("10000.01")
+                .currency("INR"));
+
+        assertRejected(response, 422, "INSUFFICIENT_FUNDS", "insufficient-funds",
+                "insufficient funds in the source account");
+        assertBalances(Map.of());
+    }
+
     // ---------- R7: debit and credit by exactly the amount ----------
 
     @Test
