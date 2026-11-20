@@ -36,6 +36,9 @@ The acceptance test is the outer loop. Your job is to make its failure **move on
   this kind of change to `HexagonalArchitectureTest` in advance).
 - **Order for a green build:** order the test list so that every new Spring bean's dependencies exist and are
   wired before the bean itself is added (otherwise the application context, and `./mvnw test`, goes red).
+- **Canaries change production code:** when a test is green on arrival, prove it by temporarily breaking the
+  production code it is meant to guard (remove or reorder a check), show the failure, restore byte-for-byte.
+  If the canary survives, the test does not prove what its name claims: stop and report it.
 
 ## Phase 1 - Diagnose and plan (no files changed)
 1. Run the target acceptance test:
