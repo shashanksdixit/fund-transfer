@@ -30,6 +30,16 @@ class AccountTest {
         assertThat(credited).isEqualTo(accountWithBalance("3234.56"));
     }
 
+    @Test
+    void balance_does_not_cover_amount_above_it() {
+        assertThat(accountWithBalance("2000.00").covers(inr("2000.01"))).isFalse();
+    }
+
+    @Test
+    void balance_covers_amount_equal_to_it() {
+        assertThat(accountWithBalance("2000.00").covers(inr("2000.00"))).isTrue();
+    }
+
     private static Account accountWithStatus(AccountStatus status) {
         return new Account(new AccountId("ACC-1001"), inr("100000.00"), status, inr("25000.00"));
     }

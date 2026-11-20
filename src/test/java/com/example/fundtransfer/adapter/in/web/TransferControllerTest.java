@@ -9,6 +9,7 @@ import com.example.fundtransfer.domain.AmountNotPositiveException;
 import com.example.fundtransfer.domain.AmountTooManyDecimalsException;
 import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
+import com.example.fundtransfer.domain.InsufficientFundsException;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.RequestId;
 import com.example.fundtransfer.domain.SameAccountException;
@@ -182,6 +183,21 @@ class TransferControllerTest {
                          "title":"Currency does not match source account","status":422,
                          "detail":"the currency does not match the source account","instance":"/transfers",
                          "code":"SOURCE_CURRENCY_MISMATCH"}
+                        """);
+    }
+
+    @Test
+    void insufficient_funds_is_422_problem() {
+        useCase.willThrow(new InsufficientFundsException());
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/insufficient-funds",
+                         "title":"Insufficient funds","status":422,
+                         "detail":"insufficient funds in the source account","instance":"/transfers",
+                         "code":"INSUFFICIENT_FUNDS"}
                         """);
     }
 

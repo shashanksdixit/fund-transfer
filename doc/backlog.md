@@ -10,5 +10,4 @@ Remove an item only when a test covers it.
 | T4 | Accepted transfers are not stored | R6 (daily total) and R8 (idempotency) |
 | T7 | Contract-level errors: 400 INVALID_REQUEST must have invalidParams; empty requestId must give REQUEST_ID_REQUIRED (A4). Business 422s already omit invalidParams (R1 tests) | contract acceptance tests |
 | T8 | Concurrent transfers on the same account can overdraw (lost update, no locking yet) | decide optimistic (@Version) vs pessimistic locking after R5; concurrency integration test |
-| T9 | MERGE GATE: until R5 exists, overdrafts are possible | R5-E3 acceptance test; do not merge to main before it is green |
 | T10 | A17: unexpected errors return Spring's default body, not 500 INTERNAL_ERROR problem+json | contract acceptance test |

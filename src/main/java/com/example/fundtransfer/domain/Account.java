@@ -28,6 +28,11 @@ public record Account(AccountId id, Money balance, AccountStatus status, Money d
         return status == AccountStatus.ACTIVE;
     }
 
+    /** R5: the balance covers the amount when it is at least the amount (no overdraft). */
+    public boolean covers(Money amount) {
+        return balance.amount().compareTo(amount.amount()) >= 0;
+    }
+
     private Account withBalance(Money newBalance) {
         return new Account(id, newBalance, status, dailyTransferLimit);
     }

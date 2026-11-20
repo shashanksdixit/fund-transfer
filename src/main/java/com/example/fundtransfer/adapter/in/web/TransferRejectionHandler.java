@@ -60,6 +60,7 @@ class TransferRejectionHandler {
             case SAME_ACCOUNT -> new ProblemKind(CodeEnum.SAME_ACCOUNT, "Same source and destination account");
             case SOURCE_CURRENCY_MISMATCH ->
                     new ProblemKind(CodeEnum.SOURCE_CURRENCY_MISMATCH, "Currency does not match source account");
+            case INSUFFICIENT_FUNDS -> new ProblemKind(CodeEnum.INSUFFICIENT_FUNDS, "Insufficient funds");
         };
     }
 }

@@ -10,6 +10,7 @@ import com.example.fundtransfer.domain.Account;
 import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
+import com.example.fundtransfer.domain.InsufficientFundsException;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
@@ -36,6 +37,7 @@ public class TransferFundsService implements TransferFundsUseCase {
         Account destination = destinationAccount(command.destinationAccountId());
         requireDifferentAccounts(source, destination);
         requireSameCurrency(source, destination, command.currency());
+        requireSufficientFunds(source, amount);
         accounts.save(source.debit(amount));
         accounts.save(destination.credit(amount));
         return new TransferResult(transferIds.next(), command.requestId(), command.sourceAccountId(),
@@ -68,6 +70,13 @@ public class TransferFundsService implements TransferFundsUseCase {
         }
         if (destination.balance().currency() != currency) {
             throw new DestinationAccountCannotReceiveException();
+        }
+    }
+
+    /** R5, D10: checked after R4 (the amount is then in the source currency) and before any balance changes. */
+    private static void requireSufficientFunds(Account source, Money amount) {
+        if (!source.covers(amount)) {
+            throw new InsufficientFundsException();
         }
     }
 

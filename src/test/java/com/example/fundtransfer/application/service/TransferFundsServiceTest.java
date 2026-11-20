@@ -14,6 +14,7 @@ import com.example.fundtransfer.domain.AmountNotPositiveException;
 import com.example.fundtransfer.domain.AccountStatus;
 import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
+import com.example.fundtransfer.domain.InsufficientFundsException;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.RequestId;
 import com.example.fundtransfer.domain.SameAccountException;
@@ -173,6 +174,26 @@ class TransferFundsServiceTest {
         assertThatThrownBy(() -> service.transfer(command("REQ-0036", "ACC-1001", "ACC-1001", Currency.USD)))
                 .isInstanceOf(SameAccountException.class);
         assertNoBalanceChanged();
+    }
+
+    @Test
+    void r5_e3_amount_above_source_balance_is_rejected_and_no_balance_changes() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0043", "ACC-2001", "ACC-1001", "2000.01", Currency.INR)))
+                .isInstanceOf(InsufficientFundsException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void d10_source_currency_mismatch_is_reported_before_insufficient_funds() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0043", "ACC-2001", "ACC-1001", "2000.01", Currency.USD)))
+                .isInstanceOf(SourceCurrencyMismatchException.class);
+        assertNoBalanceChanged();
+    }
+
+    private static TransferFundsCommand command(String requestId, String source, String destination, String amount,
+            Currency currency) {
+        return new TransferFundsCommand(new RequestId(requestId), new AccountId(source),
+                new AccountId(destination), new BigDecimal(amount), currency);
     }
 
     private static TransferFundsCommand command(String requestId, String source, String destination,
