@@ -6,12 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.example.fundtransfer.application.port.in.TransferFundsCommand;
 import com.example.fundtransfer.application.port.in.TransferResult;
 import com.example.fundtransfer.application.port.out.InMemoryAccountRepository;
+import com.example.fundtransfer.application.port.out.InMemoryTransferRepository;
 import com.example.fundtransfer.application.port.out.TimeSource;
 import com.example.fundtransfer.application.port.out.TransferIdGenerator;
 import com.example.fundtransfer.domain.Account;
 import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.AmountNotPositiveException;
 import com.example.fundtransfer.domain.AccountStatus;
+import com.example.fundtransfer.domain.BusinessDay;
 import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.DailyLimitExceededException;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
@@ -22,6 +24,7 @@ import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
 import com.example.fundtransfer.domain.SourceCurrencyMismatchException;
+import com.example.fundtransfer.domain.Transfer;
 import com.example.fundtransfer.domain.TransferId;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -35,9 +38,10 @@ class TransferFundsServiceTest {
     private static final TransferId TRANSFER_ID = new TransferId(UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7"));
 
     private final InMemoryAccountRepository accounts = new InMemoryAccountRepository();
+    private final InMemoryTransferRepository transfers = new InMemoryTransferRepository();
     private final TimeSource timeSource = () -> NOW;
     private final TransferIdGenerator transferIds = () -> TRANSFER_ID;
-    private final TransferFundsService service = new TransferFundsService(accounts, timeSource, transferIds);
+    private final TransferFundsService service = new TransferFundsService(accounts, transfers, timeSource, transferIds);
 
     @BeforeEach
     void givenAccounts() {
@@ -61,6 +65,14 @@ class TransferFundsServiceTest {
 
         assertThat(result).isEqualTo(new TransferResult(TRANSFER_ID, new RequestId("REQ-0061"),
                 new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("1234.56"), NOW));
+    }
+
+    @Test
+    void r7_e1_accepted_transfer_is_recorded() {
+        service.transfer(r7e1Command());
+
+        assertThat(transfers.totalSentOn(new AccountId("ACC-1001"), BusinessDay.containing(NOW), Currency.INR))
+                .isEqualTo(inr("1234.56"));
     }
 
     @Test
@@ -194,6 +206,17 @@ class TransferFundsServiceTest {
     @Test
     void r6_e3_amount_above_daily_limit_is_rejected_and_no_balance_changes() {
         assertThatThrownBy(() -> service.transfer(command("REQ-0053", "ACC-1001", "ACC-2001", "25000.01", Currency.INR)))
+                .isInstanceOf(DailyLimitExceededException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r6_e2_day_total_above_limit_is_rejected_and_no_balance_changes() {
+        transfers.save(new Transfer(new TransferId(UUID.randomUUID()), new RequestId("REQ-0050"),
+                new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("20000.00"),
+                Instant.parse("2026-11-15T03:30:00Z"))); // 09:00 Asia/Kolkata, same day as NOW
+
+        assertThatThrownBy(() -> service.transfer(command("REQ-0052", "ACC-1001", "ACC-2001", "5000.01", Currency.INR)))
                 .isInstanceOf(DailyLimitExceededException.class);
         assertNoBalanceChanged();
     }

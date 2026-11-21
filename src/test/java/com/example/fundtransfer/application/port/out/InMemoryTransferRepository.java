@@ -1,0 +1,32 @@
+package com.example.fundtransfer.application.port.out;
+
+import com.example.fundtransfer.domain.AccountId;
+import com.example.fundtransfer.domain.BusinessDay;
+import com.example.fundtransfer.domain.Currency;
+import com.example.fundtransfer.domain.Money;
+import com.example.fundtransfer.domain.Transfer;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * In-memory fake of {@link TransferRepository} for service tests; verified by {@link InMemoryTransferRepositoryTest}.
+ */
+public class InMemoryTransferRepository implements TransferRepository {
+
+    private final List<Transfer> transfers = new ArrayList<>();
+
+    @Override
+    public void save(Transfer transfer) {
+        transfers.add(transfer);
+    }
+
+    @Override
+    public Money totalSentOn(AccountId source, BusinessDay day, Currency currency) {
+        return transfers.stream()
+                .filter(transfer -> transfer.source().equals(source))
+                .filter(transfer -> day.contains(transfer.executedAt()))
+                .map(Transfer::amount)
+                .reduce(new Money(new BigDecimal("0.00"), currency), Money::plus);
+    }
+}

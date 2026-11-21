@@ -6,8 +6,10 @@ import com.example.fundtransfer.application.port.in.TransferResult;
 import com.example.fundtransfer.application.port.out.AccountRepository;
 import com.example.fundtransfer.application.port.out.TimeSource;
 import com.example.fundtransfer.application.port.out.TransferIdGenerator;
+import com.example.fundtransfer.application.port.out.TransferRepository;
 import com.example.fundtransfer.domain.Account;
 import com.example.fundtransfer.domain.AccountId;
+import com.example.fundtransfer.domain.BusinessDay;
 import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.DailyLimitExceededException;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
@@ -17,33 +19,41 @@ import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
 import com.example.fundtransfer.domain.SourceCurrencyMismatchException;
+import com.example.fundtransfer.domain.Transfer;
 import com.example.fundtransfer.domain.TransferAmount;
+import java.time.Instant;
 
 public class TransferFundsService implements TransferFundsUseCase {
 
     private final AccountRepository accounts;
+    private final TransferRepository transfers;
     private final TimeSource timeSource;
     private final TransferIdGenerator transferIds;
 
-    public TransferFundsService(AccountRepository accounts, TimeSource timeSource, TransferIdGenerator transferIds) {
+    public TransferFundsService(AccountRepository accounts, TransferRepository transfers, TimeSource timeSource,
+            TransferIdGenerator transferIds) {
         this.accounts = accounts;
+        this.transfers = transfers;
         this.timeSource = timeSource;
         this.transferIds = transferIds;
     }
 
     @Override
     public TransferResult transfer(TransferFundsCommand command) {
+        Instant now = timeSource.now();
         Money amount = TransferAmount.of(command.amount(), command.currency()).value();
         Account source = sourceAccount(command.sourceAccountId());
         Account destination = destinationAccount(command.destinationAccountId());
         requireDifferentAccounts(source, destination);
         requireSameCurrency(source, destination, command.currency());
         requireSufficientFunds(source, amount);
-        requireWithinDailyLimit(source, amount);
+        requireWithinDailyLimit(source, amount, BusinessDay.containing(now));
         accounts.save(source.debit(amount));
         accounts.save(destination.credit(amount));
-        return new TransferResult(transferIds.next(), command.requestId(), command.sourceAccountId(),
-                command.destinationAccountId(), amount, timeSource.now());
+        Transfer transfer = new Transfer(transferIds.next(), command.requestId(), source.id(), destination.id(),
+                amount, now);
+        transfers.save(transfer);
+        return TransferResult.from(transfer);
     }
 
     /** R2, D16: the source gets specific reasons, "does not exist" before "frozen". */
@@ -83,11 +93,12 @@ public class TransferFundsService implements TransferFundsUseCase {
     }
 
     /**
-     * R6, D10: checked after R5. No transfers are stored yet (T4), so the day's total is this amount alone.
-     * The reason never states the remaining limit (D21).
+     * R6, D10: checked after R5. The day's total is what the source already sent today plus this amount; money
+     * received does not count. The reason never states the remaining limit (D21).
      */
-    private static void requireWithinDailyLimit(Account source, Money amount) {
-        if (!source.allowsDailyTotal(amount)) {
+    private void requireWithinDailyLimit(Account source, Money amount, BusinessDay today) {
+        Money sentToday = transfers.totalSentOn(source.id(), today, amount.currency());
+        if (!source.allowsDailyTotal(sentToday.plus(amount))) {
             throw new DailyLimitExceededException();
         }
     }
