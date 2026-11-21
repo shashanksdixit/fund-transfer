@@ -36,12 +36,20 @@ public class TransferConfiguration {
         return new UuidTransferIdGenerator();
     }
 
-    /** The only TransferFundsUseCase bean: the plain service wrapped in a transaction (D23). */
+    /** Attempts per transfer when a concurrent transfer changed an account it read (T8). */
+    private static final int MAX_ATTEMPTS = 3;
+
+    /**
+     * The only TransferFundsUseCase bean: the plain service wrapped in a transaction (D23), retried outside the
+     * transaction on an optimistic-locking failure, so each attempt is a new transaction (T8).
+     */
     @Bean
     TransferFundsUseCase transferFundsUseCase(AccountRepository accounts, TimeSource timeSource,
             TransferIdGenerator transferIdGenerator, PlatformTransactionManager transactionManager) {
-        return new TransactionalTransferFundsUseCase(
-                new TransferFundsService(accounts, timeSource, transferIdGenerator),
-                new TransactionTemplate(transactionManager));
+        return new RetryingTransferFundsUseCase(
+                new TransactionalTransferFundsUseCase(
+                        new TransferFundsService(accounts, timeSource, transferIdGenerator),
+                        new TransactionTemplate(transactionManager)),
+                MAX_ATTEMPTS);
     }
 }

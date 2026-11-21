@@ -30,4 +30,19 @@ public abstract class AccountRepositoryContract {
 
         assertThat(repository().findById(new AccountId("ACC-1001"))).contains(account);
     }
+
+    @Test
+    void saving_an_existing_account_replaces_it() {
+        Account account = new Account(
+                new AccountId("ACC-1001"),
+                new Money(new BigDecimal("100000.00"), Currency.INR),
+                AccountStatus.ACTIVE,
+                new Money(new BigDecimal("25000.00"), Currency.INR));
+        repository().save(account);
+        Account debited = account.debit(new Money(new BigDecimal("1234.56"), Currency.INR));
+
+        repository().save(debited);
+
+        assertThat(repository().findById(new AccountId("ACC-1001"))).contains(debited);
+    }
 }

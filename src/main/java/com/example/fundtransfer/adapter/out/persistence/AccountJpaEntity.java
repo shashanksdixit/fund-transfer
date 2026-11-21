@@ -8,10 +8,12 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 
 /**
  * Persistence model of an account. Both amounts are in the account's single currency.
+ * The version makes a concurrent change detectable: saving a stale account fails at commit (T8).
  */
 @Entity
 @Table(name = "account")
@@ -34,12 +36,23 @@ class AccountJpaEntity {
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal dailyTransferLimit;
 
+    @Version
+    private Long version;
+
     protected AccountJpaEntity() {
     }
 
     AccountJpaEntity(String id, Currency currency, BigDecimal balance, AccountStatus status,
             BigDecimal dailyTransferLimit) {
         this.id = id;
+        this.currency = currency;
+        this.balance = balance;
+        this.status = status;
+        this.dailyTransferLimit = dailyTransferLimit;
+    }
+
+    /** Changes the state of this (managed) entity in place, so the version check applies when it is flushed. */
+    void update(Currency currency, BigDecimal balance, AccountStatus status, BigDecimal dailyTransferLimit) {
         this.currency = currency;
         this.balance = balance;
         this.status = status;

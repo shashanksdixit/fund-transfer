@@ -22,9 +22,26 @@ public class AccountPersistenceAdapter implements AccountRepository {
         return jpaRepository.findById(id.value()).map(AccountPersistenceAdapter::toDomain);
     }
 
+    /**
+     * T8: updates the entity loaded earlier in the same transaction (it carries the version that was read), so a
+     * concurrent commit in between makes the flush fail with an optimistic-locking failure. A new account is
+     * inserted.
+     */
     @Override
     public void save(Account account) {
-        jpaRepository.save(toEntity(account));
+        AccountJpaEntity entity = jpaRepository.findById(account.id().value())
+                .map(existing -> updated(existing, account))
+                .orElseGet(() -> toEntity(account));
+        jpaRepository.save(entity);
+    }
+
+    private static AccountJpaEntity updated(AccountJpaEntity entity, Account account) {
+        entity.update(
+                account.balance().currency(),
+                account.balance().amount(),
+                account.status(),
+                account.dailyTransferLimit().amount());
+        return entity;
     }
 
     private static AccountJpaEntity toEntity(Account account) {
