@@ -39,6 +39,9 @@ The acceptance test is the outer loop. Your job is to make its failure **move on
 - **Canaries change production code:** when a test is green on arrival, prove it by temporarily breaking the
   production code it is meant to guard (remove or reorder a check), show the failure, restore byte-for-byte.
   If the canary survives, the test does not prove what its name claims: stop and report it.
+- **Fast feedback:** in RED and GREEN run only the target test class (`./mvnw test -Dtest=<Class>`); run the full
+  `./mvnw test` after every 3 cycles, after structural changes, and before Phase 3.
+- **Compile errors count as RED** for a type or method that does not exist yet; no extra stub run is needed.
 
 ## Phase 1 - Diagnose and plan (no files changed)
 1. Run the target acceptance test:
