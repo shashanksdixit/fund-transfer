@@ -6,9 +6,10 @@ import com.example.fundtransfer.application.port.in.TransferFundsUseCase;
 import com.example.fundtransfer.application.port.out.AccountRepository;
 import com.example.fundtransfer.application.port.out.TimeSource;
 import com.example.fundtransfer.application.port.out.TransferIdGenerator;
+import com.example.fundtransfer.application.port.out.TransferRepository;
 import com.example.fundtransfer.application.service.TransferFundsService;
+import com.example.fundtransfer.domain.BusinessDay;
 import java.time.Clock;
-import java.time.ZoneId;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,7 +24,7 @@ public class TransferConfiguration {
     /** The bank's time zone (spec glossary "Day"); acceptance tests replace this bean with a @Primary TestClock. */
     @Bean
     Clock clock() {
-        return Clock.system(ZoneId.of("Asia/Kolkata"));
+        return Clock.system(BusinessDay.BANK_ZONE);
     }
 
     @Bean
@@ -44,11 +45,12 @@ public class TransferConfiguration {
      * transaction on an optimistic-locking failure, so each attempt is a new transaction (T8).
      */
     @Bean
-    TransferFundsUseCase transferFundsUseCase(AccountRepository accounts, TimeSource timeSource,
-            TransferIdGenerator transferIdGenerator, PlatformTransactionManager transactionManager) {
+    TransferFundsUseCase transferFundsUseCase(AccountRepository accounts, TransferRepository transfers,
+            TimeSource timeSource, TransferIdGenerator transferIdGenerator,
+            PlatformTransactionManager transactionManager) {
         return new RetryingTransferFundsUseCase(
                 new TransactionalTransferFundsUseCase(
-                        new TransferFundsService(accounts, timeSource, transferIdGenerator),
+                        new TransferFundsService(accounts, transfers, timeSource, transferIdGenerator),
                         new TransactionTemplate(transactionManager)),
                 MAX_ATTEMPTS);
     }

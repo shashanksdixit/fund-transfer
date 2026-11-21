@@ -8,11 +8,11 @@ import com.example.fundtransfer.application.port.in.TransferFundsCommand;
 import com.example.fundtransfer.application.port.in.TransferFundsUseCase;
 import com.example.fundtransfer.application.port.in.TransferResult;
 import com.example.fundtransfer.domain.AccountId;
+import com.example.fundtransfer.domain.BusinessDay;
 import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.RequestId;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,9 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 public class TransferController implements TransfersApi {
-
-    /** A13: executedAt is rendered with the Asia/Kolkata offset (+05:30). */
-    private static final ZoneId BANK_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final TransferFundsUseCase transferFunds;
 
@@ -56,6 +53,7 @@ public class TransferController implements TransfersApi {
                 result.amount().amount().toPlainString(),
                 CurrencyDto.valueOf(result.amount().currency().name()),
                 TransferOutcomeDto.StatusEnum.ACCEPTED,
-                OffsetDateTime.ofInstant(result.executedAt(), BANK_ZONE));
+                // A13: executedAt is rendered with the bank zone's offset (+05:30)
+                OffsetDateTime.ofInstant(result.executedAt(), BusinessDay.BANK_ZONE));
     }
 }
