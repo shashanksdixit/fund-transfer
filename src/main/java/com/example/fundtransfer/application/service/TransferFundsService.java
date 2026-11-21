@@ -9,6 +9,7 @@ import com.example.fundtransfer.application.port.out.TransferIdGenerator;
 import com.example.fundtransfer.domain.Account;
 import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.Currency;
+import com.example.fundtransfer.domain.DailyLimitExceededException;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.InsufficientFundsException;
 import com.example.fundtransfer.domain.Money;
@@ -38,6 +39,7 @@ public class TransferFundsService implements TransferFundsUseCase {
         requireDifferentAccounts(source, destination);
         requireSameCurrency(source, destination, command.currency());
         requireSufficientFunds(source, amount);
+        requireWithinDailyLimit(source, amount);
         accounts.save(source.debit(amount));
         accounts.save(destination.credit(amount));
         return new TransferResult(transferIds.next(), command.requestId(), command.sourceAccountId(),
@@ -77,6 +79,16 @@ public class TransferFundsService implements TransferFundsUseCase {
     private static void requireSufficientFunds(Account source, Money amount) {
         if (!source.covers(amount)) {
             throw new InsufficientFundsException();
+        }
+    }
+
+    /**
+     * R6, D10: checked after R5. No transfers are stored yet (T4), so the day's total is this amount alone.
+     * The reason never states the remaining limit (D21).
+     */
+    private static void requireWithinDailyLimit(Account source, Money amount) {
+        if (!source.allowsDailyTotal(amount)) {
+            throw new DailyLimitExceededException();
         }
     }
 

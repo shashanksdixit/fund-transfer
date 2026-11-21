@@ -12,7 +12,8 @@ public enum RejectionReason {
     DESTINATION_ACCOUNT_CANNOT_RECEIVE("the destination account cannot receive transfers"),
     SAME_ACCOUNT("the source and destination must be different accounts"),
     SOURCE_CURRENCY_MISMATCH("the currency does not match the source account"),
-    INSUFFICIENT_FUNDS("insufficient funds in the source account");
+    INSUFFICIENT_FUNDS("insufficient funds in the source account"),
+    DAILY_LIMIT_EXCEEDED("the daily transfer limit of the source account would be exceeded");
 
     private final String text;
 

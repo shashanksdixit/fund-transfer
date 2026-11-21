@@ -61,6 +61,7 @@ class TransferRejectionHandler {
             case SOURCE_CURRENCY_MISMATCH ->
                     new ProblemKind(CodeEnum.SOURCE_CURRENCY_MISMATCH, "Currency does not match source account");
             case INSUFFICIENT_FUNDS -> new ProblemKind(CodeEnum.INSUFFICIENT_FUNDS, "Insufficient funds");
+            case DAILY_LIMIT_EXCEEDED -> new ProblemKind(CodeEnum.DAILY_LIMIT_EXCEEDED, "Daily transfer limit exceeded");
         };
     }
 }

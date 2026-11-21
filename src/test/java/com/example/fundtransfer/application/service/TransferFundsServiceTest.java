@@ -13,6 +13,7 @@ import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.AmountNotPositiveException;
 import com.example.fundtransfer.domain.AccountStatus;
 import com.example.fundtransfer.domain.Currency;
+import com.example.fundtransfer.domain.DailyLimitExceededException;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.InsufficientFundsException;
 import com.example.fundtransfer.domain.Money;
@@ -187,6 +188,20 @@ class TransferFundsServiceTest {
     void d10_source_currency_mismatch_is_reported_before_insufficient_funds() {
         assertThatThrownBy(() -> service.transfer(command("REQ-0043", "ACC-2001", "ACC-1001", "2000.01", Currency.USD)))
                 .isInstanceOf(SourceCurrencyMismatchException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void r6_e3_amount_above_daily_limit_is_rejected_and_no_balance_changes() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0053", "ACC-1001", "ACC-2001", "25000.01", Currency.INR)))
+                .isInstanceOf(DailyLimitExceededException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void d10_insufficient_funds_is_reported_before_daily_limit() {
+        assertThatThrownBy(() -> service.transfer(command("REQ-0044", "ACC-2001", "ACC-1001", "10000.01", Currency.INR)))
+                .isInstanceOf(InsufficientFundsException.class);
         assertNoBalanceChanged();
     }
 

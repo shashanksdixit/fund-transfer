@@ -8,6 +8,7 @@ import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.AmountNotPositiveException;
 import com.example.fundtransfer.domain.AmountTooManyDecimalsException;
 import com.example.fundtransfer.domain.Currency;
+import com.example.fundtransfer.domain.DailyLimitExceededException;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.InsufficientFundsException;
 import com.example.fundtransfer.domain.Money;
@@ -198,6 +199,21 @@ class TransferControllerTest {
                          "title":"Insufficient funds","status":422,
                          "detail":"insufficient funds in the source account","instance":"/transfers",
                          "code":"INSUFFICIENT_FUNDS"}
+                        """);
+    }
+
+    @Test
+    void daily_limit_exceeded_is_422_problem() {
+        useCase.willThrow(new DailyLimitExceededException());
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/daily-limit-exceeded",
+                         "title":"Daily transfer limit exceeded","status":422,
+                         "detail":"the daily transfer limit of the source account would be exceeded",
+                         "instance":"/transfers","code":"DAILY_LIMIT_EXCEEDED"}
                         """);
     }
 

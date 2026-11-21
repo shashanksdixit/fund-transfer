@@ -33,6 +33,11 @@ public record Account(AccountId id, Money balance, AccountStatus status, Money d
         return balance.isAtLeast(amount);
     }
 
+    /** R6: the day's total of accepted transfers from this account, including this one, may reach the limit. */
+    public boolean allowsDailyTotal(Money total) {
+        return dailyTransferLimit.isAtLeast(total);
+    }
+
     private Account withBalance(Money newBalance) {
         return new Account(id, newBalance, status, dailyTransferLimit);
     }

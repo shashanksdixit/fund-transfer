@@ -46,6 +46,16 @@ class AccountTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void daily_total_above_limit_is_not_allowed() {
+        assertThat(accountWithBalance("100000.00").allowsDailyTotal(inr("25000.01"))).isFalse();
+    }
+
+    @Test
+    void daily_total_equal_to_limit_is_allowed() {
+        assertThat(accountWithBalance("100000.00").allowsDailyTotal(inr("25000.00"))).isTrue();
+    }
+
     private static Account accountWithStatus(AccountStatus status) {
         return new Account(new AccountId("ACC-1001"), inr("100000.00"), status, inr("25000.00"));
     }
