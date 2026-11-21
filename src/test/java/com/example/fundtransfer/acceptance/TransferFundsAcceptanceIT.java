@@ -36,6 +36,10 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
     private static final String DAILY_LIMIT_EXCEEDED_REASON =
             "the daily transfer limit of the source account would be exceeded";
 
+    /** Spec "Rejection reasons", R8. */
+    private static final String REQUEST_ID_ALREADY_USED_REASON =
+            "the request identifier has already been used for a different transfer";
+
     @BeforeEach
     void givenReferenceData() {
         accounts.givenReferenceAccounts();
@@ -570,7 +574,153 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
         assertBalances(Map.of("ACC-1001", "98765.44 INR", "ACC-2001", "3234.56 INR"));
     }
 
+    // ---------- R8: a request identifier is executed at most once ----------
+
+    @Test
+    @DisplayName("R8-E1: resubmitting accepted REQ-0071 with the same details returns the original outcome "
+            + "and moves no money")
+    void r8_e1_resubmission_with_same_details_returns_original_outcome() {
+        ApiResponse original = givenAcceptedReq0071At1000();
+        clock.setTo(LocalDateTime.of(2026, 11, 15, 10, 5));
+
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0071")
+                .from("ACC-1001")
+                .to("ACC-2001")
+                .amount("1000.00")
+                .currency("INR"));
+
+        assertResubmitted(response, original, "REQ-0071", "ACC-1001", "ACC-2001", "1000.00", "INR");
+        assertBalances(Map.of("ACC-1001", "99000.00 INR", "ACC-2001", "3000.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R8-E2: a transfer without a request identifier is rejected: a request identifier is required")
+    void r8_e2_missing_request_id_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0072")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("100.00")
+                .currency("INR")
+                .without("requestId"));
+
+        assertRejected(response, 400, "REQUEST_ID_REQUIRED", "request-id-required",
+                "a request identifier is required");
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R8-E3: REQ-0071 reused with a different amount is rejected: "
+            + "the request identifier has already been used for a different transfer")
+    void r8_e3_reused_request_id_with_different_amount_is_rejected() {
+        givenAcceptedReq0071At1000();
+        clock.setTo(LocalDateTime.of(2026, 11, 15, 10, 5));
+
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0071")
+                .from("ACC-1001")
+                .to("ACC-2001")
+                .amount("2000.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "REQUEST_ID_ALREADY_USED", "request-id-already-used",
+                REQUEST_ID_ALREADY_USED_REASON);
+        assertBalances(Map.of("ACC-1001", "99000.00 INR", "ACC-2001", "3000.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R8-E4: REQ-0071 reused for a different source and destination is rejected: "
+            + "the request identifier has already been used for a different transfer")
+    void r8_e4_reused_request_id_with_different_accounts_is_rejected() {
+        givenAcceptedReq0071At1000();
+        clock.setTo(LocalDateTime.of(2026, 11, 15, 10, 5));
+
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0071")
+                .from("ACC-2001")
+                .to("ACC-1002")
+                .amount("1000.00")
+                .currency("INR"));
+
+        assertRejected(response, 422, "REQUEST_ID_ALREADY_USED", "request-id-already-used",
+                REQUEST_ID_ALREADY_USED_REASON);
+        assertBalances(Map.of("ACC-1001", "99000.00 INR", "ACC-2001", "3000.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R8-E5: resubmitting accepted REQ-0075 returns the original outcome, "
+            + "not insufficient funds (R8 checked first)")
+    void r8_e5_resubmission_returns_original_outcome_before_insufficient_funds() {
+        ApiResponse original = transferAt(LocalDateTime.of(2026, 11, 15, 10, 0), aTransfer()
+                .requestId("REQ-0075")
+                .from("ACC-2001")
+                .to("ACC-1001")
+                .amount("2000.00")
+                .currency("INR"));
+        assertAccepted(original, "REQ-0075", "ACC-2001", "ACC-1001", "2000.00", "INR");
+        assertBalances(Map.of("ACC-2001", "0.00 INR", "ACC-1001", "102000.00 INR"));
+        clock.setTo(LocalDateTime.of(2026, 11, 15, 10, 5));
+
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0075")
+                .from("ACC-2001")
+                .to("ACC-1001")
+                .amount("2000.00")
+                .currency("INR"));
+
+        assertResubmitted(response, original, "REQ-0075", "ACC-2001", "ACC-1001", "2000.00", "INR");
+        assertBalances(Map.of("ACC-2001", "0.00 INR", "ACC-1001", "102000.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R8-E6: resubmitting rejected REQ-0076 is evaluated as a new request and accepted")
+    void r8_e6_rejected_request_is_evaluated_again_as_new() {
+        ApiResponse rejected = transferAt(LocalDateTime.of(2026, 11, 15, 9, 0), aTransfer()
+                .requestId("REQ-0076")
+                .from("ACC-2001")
+                .to("ACC-1001")
+                .amount("2000.01")
+                .currency("INR"));
+        assertRejected(rejected, 422, "INSUFFICIENT_FUNDS", "insufficient-funds",
+                "insufficient funds in the source account");
+        assertBalances(Map.of());
+        ApiResponse accepted = transferAt(LocalDateTime.of(2026, 11, 15, 9, 30), aTransfer()
+                .requestId("REQ-0077")
+                .from("ACC-1001")
+                .to("ACC-2001")
+                .amount("500.00")
+                .currency("INR"));
+        assertAccepted(accepted, "REQ-0077", "ACC-1001", "ACC-2001", "500.00", "INR",
+                "2026-11-15T09:30:00+05:30");
+        assertBalances(Map.of("ACC-2001", "2500.00 INR", "ACC-1001", "99500.00 INR"));
+        clock.setTo(LocalDateTime.of(2026, 11, 15, 10, 0));
+
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0076")
+                .from("ACC-2001")
+                .to("ACC-1001")
+                .amount("2000.01")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0076", "ACC-2001", "ACC-1001", "2000.01", "INR");
+        assertBalances(Map.of("ACC-2001", "499.99 INR", "ACC-1001", "101500.01 INR"));
+    }
+
     // ---------- given steps ----------
+
+    /** R8-E1 Given: at 10:00, REQ-0071 accepted, 1,000.00 INR from ACC-1001 to ACC-2001. Returns its outcome. */
+    private ApiResponse givenAcceptedReq0071At1000() {
+        ApiResponse original = transferAt(LocalDateTime.of(2026, 11, 15, 10, 0), aTransfer()
+                .requestId("REQ-0071")
+                .from("ACC-1001")
+                .to("ACC-2001")
+                .amount("1000.00")
+                .currency("INR"));
+        assertAccepted(original, "REQ-0071", "ACC-1001", "ACC-2001", "1000.00", "INR");
+        assertBalances(Map.of("ACC-1001", "99000.00 INR", "ACC-2001", "3000.00 INR"));
+        return original;
+    }
 
     /** A "Given" transfer made through the API with the clock set to that moment (Asia/Kolkata). */
     private ApiResponse transferAt(LocalDateTime kolkataTime, TransferRequestBody request) {
@@ -606,6 +756,29 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
         assertThat(response.json("$.currency")).isEqualTo(currency);
         assertThat(response.json("$.status")).isEqualTo("ACCEPTED");
         assertThat(response.json("$.executedAt")).as("A13").isEqualTo(executedAt);
+    }
+
+    /** A10, A11, R8: a resubmission returns 200 and the original outcome, the same transferId and executedAt. */
+    private static void assertResubmitted(ApiResponse response, ApiResponse original, String requestId,
+            String source, String destination, String amount, String currency) {
+        assertThat(response.status()).as("A10: resubmission, body: %s", response.body()).isEqualTo(200);
+        assertThat(MediaType.parseMediaType(response.contentType()).isCompatibleWith(MediaType.APPLICATION_JSON))
+                .as("A18: content type %s", response.contentType()).isTrue();
+
+        assertThat(response.jsonKeys()).as("A11 / D13: outcome fields only, never a balance")
+                .containsExactlyInAnyOrder("transferId", "requestId", "sourceAccountId", "destinationAccountId",
+                        "amount", "currency", "status", "executedAt");
+        assertThat(response.json("$.transferId")).as("R8: the original transfer identifier")
+                .isEqualTo(original.json("$.transferId"));
+        assertThat(response.json("$.executedAt")).as("R8: the original execution time")
+                .isEqualTo(original.json("$.executedAt"))
+                .isEqualTo(SPEC_NOW);
+        assertThat(response.json("$.requestId")).isEqualTo(requestId);
+        assertThat(response.json("$.sourceAccountId")).isEqualTo(source);
+        assertThat(response.json("$.destinationAccountId")).isEqualTo(destination);
+        assertThat(response.json("$.amount")).as("A11: always 2 decimals").isEqualTo(amount);
+        assertThat(response.json("$.currency")).isEqualTo(currency);
+        assertThat(response.json("$.status")).isEqualTo("ACCEPTED");
     }
 
     /** A15, A16, A18: an RFC 9457 business rejection with the exact spec reason. */
