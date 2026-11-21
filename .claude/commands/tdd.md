@@ -69,3 +69,5 @@ Re-run the target acceptance test and report one of:
 - **GREEN:** the acceptance test passes.
 Then stop. Finish with: files created/changed, unit test count, acceptance test result,
 and the next failure to attack (input for the next `/tdd` run).
+
+- **Outer-loop tests are `*IT`:** a test that stays red until several cycles are done (acceptance, race, end-to-end) is named `*IT` so Failsafe runs it; `./mvnw test` must stay green after every cycle.
