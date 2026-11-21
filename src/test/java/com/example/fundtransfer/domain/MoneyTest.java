@@ -1,5 +1,6 @@
 package com.example.fundtransfer.domain;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
@@ -27,6 +28,22 @@ class MoneyTest {
     @Test
     void minus_with_different_currency_throws_illegal_argument() {
         assertThatThrownBy(() -> inr("10.00").minus(usd("1.00")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void is_at_least_an_equal_amount() {
+        assertThat(inr("2000.00").isAtLeast(inr("2000.00"))).isTrue();
+    }
+
+    @Test
+    void is_not_at_least_a_larger_amount() {
+        assertThat(inr("2000.00").isAtLeast(inr("2000.01"))).isFalse();
+    }
+
+    @Test
+    void is_at_least_with_different_currency_throws_illegal_argument() {
+        assertThatThrownBy(() -> inr("10.00").isAtLeast(usd("1.00")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

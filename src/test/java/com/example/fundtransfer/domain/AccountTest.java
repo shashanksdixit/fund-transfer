@@ -40,6 +40,12 @@ class AccountTest {
         assertThat(accountWithBalance("2000.00").covers(inr("2000.00"))).isTrue();
     }
 
+    @Test
+    void covers_amount_in_another_currency_throws_illegal_argument() {
+        assertThatThrownBy(() -> accountWithBalance("2000.00").covers(new Money(new BigDecimal("1.00"), Currency.USD)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static Account accountWithStatus(AccountStatus status) {
         return new Account(new AccountId("ACC-1001"), inr("100000.00"), status, inr("25000.00"));
     }

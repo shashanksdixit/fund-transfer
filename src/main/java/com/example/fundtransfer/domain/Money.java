@@ -26,6 +26,11 @@ public record Money(BigDecimal amount, Currency currency) {
         return new Money(amount.subtract(other.amount), currency);
     }
 
+    public boolean isAtLeast(Money other) {
+        requireSameCurrency(other);
+        return amount.compareTo(other.amount) >= 0;
+    }
+
     /** Mixing currencies is a programming error, not a business rejection. */
     private void requireSameCurrency(Money other) {
         if (other.currency != currency) {
