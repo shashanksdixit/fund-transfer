@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.fundtransfer.acceptance.support.AcceptanceTestBase;
 import com.example.fundtransfer.acceptance.support.ApiResponse;
+import com.example.fundtransfer.acceptance.support.TransferRequestBody;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -29,6 +31,10 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
 
     /** Spec reference data: current date/time 2026-11-15 10:00 Asia/Kolkata, rendered per A13. */
     private static final String SPEC_NOW = "2026-11-15T10:00:00+05:30";
+
+    /** Spec "Rejection reasons", R6. */
+    private static final String DAILY_LIMIT_EXCEEDED_REASON =
+            "the daily transfer limit of the source account would be exceeded";
 
     @BeforeEach
     void givenReferenceData() {
@@ -401,6 +407,151 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
         assertBalances(Map.of());
     }
 
+    // ---------- R6: day total of accepted transfers from a source within its daily limit ----------
+
+    @Test
+    @DisplayName("R6-E1: 5,000.00 INR after 20,000.00 INR today is accepted (day total exactly 25,000.00)")
+    void r6_e1_day_total_exactly_at_limit_is_accepted() {
+        ApiResponse given = transferAt(LocalDateTime.of(2026, 11, 15, 9, 0), aTransfer()
+                .requestId("REQ-0050")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("20000.00")
+                .currency("INR"));
+        assertThat(given.status()).as("Given: 20,000.00 INR accepted at 09:00, body: %s", given.body())
+                .isEqualTo(201);
+        assertBalances(Map.of("ACC-1001", "80000.00 INR", "ACC-1002", "25000.00 INR"));
+        clock.setTo(LocalDateTime.of(2026, 11, 15, 10, 0));
+
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0051")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("5000.00")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0051", "ACC-1001", "ACC-1002", "5000.00", "INR");
+        assertBalances(Map.of("ACC-1001", "75000.00 INR", "ACC-1002", "30000.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R6-E2: 5,000.01 INR after 20,000.00 INR today is rejected: "
+            + "the daily transfer limit of the source account would be exceeded")
+    void r6_e2_day_total_above_limit_is_rejected() {
+        ApiResponse given = transferAt(LocalDateTime.of(2026, 11, 15, 9, 0), aTransfer()
+                .requestId("REQ-0050")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("20000.00")
+                .currency("INR"));
+        assertThat(given.status()).as("Given: 20,000.00 INR accepted at 09:00, body: %s", given.body())
+                .isEqualTo(201);
+        assertBalances(Map.of("ACC-1001", "80000.00 INR", "ACC-1002", "25000.00 INR"));
+        clock.setTo(LocalDateTime.of(2026, 11, 15, 10, 0));
+
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0052")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("5000.01")
+                .currency("INR"));
+
+        assertRejected(response, 422, "DAILY_LIMIT_EXCEEDED", "daily-limit-exceeded", DAILY_LIMIT_EXCEEDED_REASON);
+        assertBalances(Map.of("ACC-1001", "80000.00 INR", "ACC-1002", "25000.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R6-E3: 25,000.01 INR with no transfers today is rejected: "
+            + "the daily transfer limit of the source account would be exceeded")
+    void r6_e3_single_transfer_above_limit_is_rejected() {
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0053")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("25000.01")
+                .currency("INR"));
+
+        assertRejected(response, 422, "DAILY_LIMIT_EXCEEDED", "daily-limit-exceeded", DAILY_LIMIT_EXCEEDED_REASON);
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("R6-E4: 25,000.00 INR at 00:00 after 25,000.00 INR at 23:59 the day before is accepted (new day)")
+    void r6_e4_transfer_after_midnight_starts_a_new_day() {
+        ApiResponse given = transferAt(LocalDateTime.of(2026, 11, 14, 23, 59), aTransfer()
+                .requestId("REQ-0050")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("25000.00")
+                .currency("INR"));
+        assertThat(given.status()).as("Given: 25,000.00 INR accepted on 2026-11-14 at 23:59, body: %s",
+                given.body()).isEqualTo(201);
+        assertBalances(Map.of("ACC-1001", "75000.00 INR", "ACC-1002", "30000.00 INR"));
+        clock.setTo(LocalDateTime.of(2026, 11, 15, 0, 0));
+
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0054")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("25000.00")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0054", "ACC-1001", "ACC-1002", "25000.00", "INR",
+                "2026-11-15T00:00:00+05:30");
+        assertBalances(Map.of("ACC-1001", "50000.00 INR", "ACC-1002", "55000.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R6-E5: 25,000.00 INR after a rejected 30,000.00 INR today is accepted "
+            + "(rejected transfers do not count)")
+    void r6_e5_rejected_transfers_do_not_count_toward_the_limit() {
+        ApiResponse given = transferAt(LocalDateTime.of(2026, 11, 15, 9, 0), aTransfer()
+                .requestId("REQ-0050")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("30000.00")
+                .currency("INR"));
+        assertRejected(given, 422, "DAILY_LIMIT_EXCEEDED", "daily-limit-exceeded", DAILY_LIMIT_EXCEEDED_REASON);
+        assertBalances(Map.of());
+        clock.setTo(LocalDateTime.of(2026, 11, 15, 10, 0));
+
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0055")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("25000.00")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0055", "ACC-1001", "ACC-1002", "25000.00", "INR");
+        assertBalances(Map.of("ACC-1001", "75000.00 INR", "ACC-1002", "30000.00 INR"));
+    }
+
+    @Test
+    @DisplayName("R6-E6: 25,000.00 INR from ACC-1001 after it received 5,000.00 INR today is accepted "
+            + "(money received does not count)")
+    void r6_e6_money_received_does_not_count_toward_the_limit() {
+        ApiResponse given = transferAt(LocalDateTime.of(2026, 11, 15, 9, 0), aTransfer()
+                .requestId("REQ-0050")
+                .from("ACC-1002")
+                .to("ACC-1001")
+                .amount("5000.00")
+                .currency("INR"));
+        assertThat(given.status()).as("Given: 5,000.00 INR from ACC-1002 to ACC-1001 accepted at 09:00, body: %s",
+                given.body()).isEqualTo(201);
+        assertBalances(Map.of("ACC-1002", "0.00 INR", "ACC-1001", "105000.00 INR"));
+        clock.setTo(LocalDateTime.of(2026, 11, 15, 10, 0));
+
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0056")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("25000.00")
+                .currency("INR"));
+
+        assertAccepted(response, "REQ-0056", "ACC-1001", "ACC-1002", "25000.00", "INR");
+        assertBalances(Map.of("ACC-1001", "80000.00 INR", "ACC-1002", "25000.00 INR"));
+    }
+
     // ---------- R7: debit and credit by exactly the amount ----------
 
     @Test
@@ -419,11 +570,25 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
         assertBalances(Map.of("ACC-1001", "98765.44 INR", "ACC-2001", "3234.56 INR"));
     }
 
+    // ---------- given steps ----------
+
+    /** A "Given" transfer made through the API with the clock set to that moment (Asia/Kolkata). */
+    private ApiResponse transferAt(LocalDateTime kolkataTime, TransferRequestBody request) {
+        clock.setTo(kolkataTime);
+        return transferApi.submit(request);
+    }
+
     // ---------- assertions (documents are the source of every expected value) ----------
+
+    /** A10, A11, A12, A13, A18: a new accepted transfer executed at the spec's current date/time. */
+    private static void assertAccepted(ApiResponse response, String requestId, String source, String destination,
+            String amount, String currency) {
+        assertAccepted(response, requestId, source, destination, amount, currency, SPEC_NOW);
+    }
 
     /** A10, A11, A12, A13, A18: a new accepted transfer and its full outcome. */
     private static void assertAccepted(ApiResponse response, String requestId, String source, String destination,
-            String amount, String currency) {
+            String amount, String currency, String executedAt) {
         assertThat(response.status()).as("A10: new transfer, body: %s", response.body()).isEqualTo(201);
         assertThat(MediaType.parseMediaType(response.contentType()).isCompatibleWith(MediaType.APPLICATION_JSON))
                 .as("A18: content type %s", response.contentType()).isTrue();
@@ -440,7 +605,7 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
         assertThat(response.json("$.amount")).as("A11: always 2 decimals").isEqualTo(amount);
         assertThat(response.json("$.currency")).isEqualTo(currency);
         assertThat(response.json("$.status")).isEqualTo("ACCEPTED");
-        assertThat(response.json("$.executedAt")).as("A13").isEqualTo(SPEC_NOW);
+        assertThat(response.json("$.executedAt")).as("A13").isEqualTo(executedAt);
     }
 
     /** A15, A16, A18: an RFC 9457 business rejection with the exact spec reason. */
