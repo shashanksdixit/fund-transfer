@@ -20,6 +20,9 @@ public class InMemoryTransferRepository implements TransferRepository {
 
     @Override
     public void save(Transfer transfer) {
+        if (findByRequestId(transfer.requestId()).isPresent()) {
+            throw new DuplicateRequestIdException();
+        }
         transfers.add(transfer);
     }
 

@@ -7,17 +7,21 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Persistence model of an accepted transfer. The request id is not unique yet: simultaneous identical requests
- * (D25) are backlog item T4.
+ * Persistence model of an accepted transfer. The request id is unique (D25): of two simultaneous requests with the
+ * same request id, only one can be stored.
  */
 @Entity
-@Table(name = "transfer")
+@Table(name = "transfer",
+        uniqueConstraints = @UniqueConstraint(name = TransferJpaEntity.UNIQUE_REQUEST_ID, columnNames = "request_id"))
 class TransferJpaEntity {
+
+    static final String UNIQUE_REQUEST_ID = "uk_transfer_request_id";
 
     @Id
     private UUID id;

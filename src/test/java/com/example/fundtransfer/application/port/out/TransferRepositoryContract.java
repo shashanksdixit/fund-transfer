@@ -1,6 +1,7 @@
 package com.example.fundtransfer.application.port.out;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.BusinessDay;
@@ -75,6 +76,19 @@ public abstract class TransferRepositoryContract {
         repository().save(req0071);
 
         assertThat(repository().findByRequestId(new RequestId("REQ-0071"))).contains(req0071);
+    }
+
+    /** D25: a request id is stored at most once, even when two requests both found it unused. */
+    @Test
+    void second_transfer_with_the_same_request_id_is_rejected() {
+        Transfer original = new Transfer(new TransferId(UUID.randomUUID()), new RequestId("REQ-0071"),
+                ACC_1001, new AccountId("ACC-2001"), inr("1000.00"), Instant.parse("2026-11-15T04:30:00Z"));
+        Transfer duplicate = new Transfer(new TransferId(UUID.randomUUID()), new RequestId("REQ-0071"),
+                ACC_1002, new AccountId("ACC-3001"), inr("500.00"), Instant.parse("2026-11-15T04:30:00Z"));
+        repository().save(original);
+
+        assertThatThrownBy(() -> repository().save(duplicate)).isInstanceOf(DuplicateRequestIdException.class);
+        assertThat(repository().findByRequestId(new RequestId("REQ-0071"))).contains(original);
     }
 
     protected static Transfer transfer(AccountId source, AccountId destination, String amount, Instant executedAt) {

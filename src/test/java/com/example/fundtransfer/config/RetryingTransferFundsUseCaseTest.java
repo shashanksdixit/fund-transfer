@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.example.fundtransfer.application.port.in.TransferFundsCommand;
 import com.example.fundtransfer.application.port.in.TransferFundsUseCase;
 import com.example.fundtransfer.application.port.in.TransferResult;
+import com.example.fundtransfer.application.port.out.DuplicateRequestIdException;
 import com.example.fundtransfer.domain.AccountId;
 import com.example.fundtransfer.domain.Currency;
 import com.example.fundtransfer.domain.InsufficientFundsException;
@@ -77,6 +78,17 @@ class RetryingTransferFundsUseCaseTest {
 
         assertThatThrownBy(() -> new RetryingTransferFundsUseCase(delegate, 3).transfer(COMMAND)).isSameAs(last);
         assertThat(delegate.attempts()).isEqualTo(3);
+    }
+
+    /** D25: a simultaneous request stored this request id first; the retry finds it (R8). */
+    @Test
+    void retries_after_a_duplicate_request_id_and_returns_the_result() {
+        ScriptedUseCase delegate = new ScriptedUseCase(new DuplicateRequestIdException());
+
+        TransferResult result = new RetryingTransferFundsUseCase(delegate, 3).transfer(COMMAND);
+
+        assertThat(result).isEqualTo(RESULT);
+        assertThat(delegate.attempts()).isEqualTo(2);
     }
 
     @Test
