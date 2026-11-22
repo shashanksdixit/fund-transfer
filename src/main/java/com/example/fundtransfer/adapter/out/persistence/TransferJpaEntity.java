@@ -12,7 +12,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Persistence model of an accepted transfer. The request id is not unique yet: idempotency (R8) is still open.
+ * Persistence model of an accepted transfer. The request id is not unique yet: simultaneous identical requests
+ * (D25) are backlog item T4.
  */
 @Entity
 @Table(name = "transfer")
@@ -52,5 +53,33 @@ class TransferJpaEntity {
         this.amount = amount;
         this.currency = currency;
         this.executedAt = executedAt;
+    }
+
+    UUID getId() {
+        return id;
+    }
+
+    String getRequestId() {
+        return requestId;
+    }
+
+    String getSourceAccountId() {
+        return sourceAccountId;
+    }
+
+    String getDestinationAccountId() {
+        return destinationAccountId;
+    }
+
+    BigDecimal getAmount() {
+        return amount;
+    }
+
+    Currency getCurrency() {
+        return currency;
+    }
+
+    Instant getExecutedAt() {
+        return executedAt;
     }
 }

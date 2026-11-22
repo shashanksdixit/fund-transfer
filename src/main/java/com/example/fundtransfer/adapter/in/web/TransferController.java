@@ -32,7 +32,9 @@ public class TransferController implements TransfersApi {
     @Override
     public ResponseEntity<TransferOutcomeDto> transferFunds(TransferRequestDto request) {
         TransferResult result = transferFunds.transfer(toCommand(request));
-        return ResponseEntity.status(HttpStatus.CREATED).body(toOutcome(result));
+        // A10: 201 for a new transfer, 200 for a resubmission of an accepted request (R8); same body
+        HttpStatus status = result.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
+        return ResponseEntity.status(status).body(toOutcome(result));
     }
 
     private static TransferFundsCommand toCommand(TransferRequestDto request) {

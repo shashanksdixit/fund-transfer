@@ -13,6 +13,7 @@ import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.InsufficientFundsException;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.RequestId;
+import com.example.fundtransfer.domain.RequestIdAlreadyUsedException;
 import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
@@ -71,7 +72,8 @@ class TransferControllerTest {
                 new AccountId("ACC-1001"),
                 new AccountId("ACC-2001"),
                 new Money(new BigDecimal("1234.56"), Currency.INR),
-                Instant.parse("2026-11-15T04:30:00Z")));
+                Instant.parse("2026-11-15T04:30:00Z"),
+                false));
 
         assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
                 .hasStatus(201)
@@ -80,6 +82,42 @@ class TransferControllerTest {
                         {"transferId":"7c9e6679-7425-40de-944b-e07fc1f90ae7","requestId":"REQ-0061",
                          "sourceAccountId":"ACC-1001","destinationAccountId":"ACC-2001","amount":"1234.56",
                          "currency":"INR","status":"ACCEPTED","executedAt":"2026-11-15T10:00:00+05:30"}
+                        """);
+    }
+
+    @Test
+    void r8_e1_replayed_result_is_returned_as_200_outcome() {
+        useCase.willReturn(new TransferResult(
+                new TransferId(UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7")),
+                new RequestId("REQ-0071"),
+                new AccountId("ACC-1001"),
+                new AccountId("ACC-2001"),
+                new Money(new BigDecimal("1000.00"), Currency.INR),
+                Instant.parse("2026-11-15T04:30:00Z"),
+                true));
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(200)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"transferId":"7c9e6679-7425-40de-944b-e07fc1f90ae7","requestId":"REQ-0071",
+                         "sourceAccountId":"ACC-1001","destinationAccountId":"ACC-2001","amount":"1000.00",
+                         "currency":"INR","status":"ACCEPTED","executedAt":"2026-11-15T10:00:00+05:30"}
+                        """);
+    }
+
+    @Test
+    void request_id_already_used_is_422_problem() {
+        useCase.willThrow(new RequestIdAlreadyUsedException());
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/request-id-already-used",
+                         "title":"Request identifier already used","status":422,
+                         "detail":"the request identifier has already been used for a different transfer",
+                         "instance":"/transfers","code":"REQUEST_ID_ALREADY_USED"}
                         """);
     }
 

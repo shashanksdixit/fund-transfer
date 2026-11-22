@@ -5,6 +5,7 @@ package com.example.fundtransfer.domain;
  */
 public enum RejectionReason {
 
+    REQUEST_ID_ALREADY_USED("the request identifier has already been used for a different transfer"),
     AMOUNT_NOT_POSITIVE("the amount must be greater than zero"),
     AMOUNT_TOO_MANY_DECIMALS("the amount has more than 2 decimal places"),
     SOURCE_ACCOUNT_NOT_FOUND("the source account does not exist"),

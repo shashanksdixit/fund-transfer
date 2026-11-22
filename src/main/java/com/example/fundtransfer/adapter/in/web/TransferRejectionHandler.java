@@ -46,6 +46,8 @@ class TransferRejectionHandler {
     /** One exhaustive mapping: a new reason without a contract code and title does not compile. */
     private static ProblemKind kindOf(RejectionReason reason) {
         return switch (reason) {
+            case REQUEST_ID_ALREADY_USED ->
+                    new ProblemKind(CodeEnum.REQUEST_ID_ALREADY_USED, "Request identifier already used");
             case AMOUNT_NOT_POSITIVE -> new ProblemKind(CodeEnum.AMOUNT_NOT_POSITIVE, "Amount not positive");
             case AMOUNT_TOO_MANY_DECIMALS ->
                     new ProblemKind(CodeEnum.AMOUNT_TOO_MANY_DECIMALS, "Amount has too many decimal places");

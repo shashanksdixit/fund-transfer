@@ -30,7 +30,7 @@ class RetryingTransferFundsUseCaseTest {
 
     private static final TransferResult RESULT = new TransferResult(
             new TransferId(UUID.fromString("00000000-0000-0000-0000-000000000001")), COMMAND.requestId(), COMMAND.sourceAccountId(), COMMAND.destinationAccountId(),
-            new Money(new BigDecimal("1500.00"), Currency.INR), Instant.parse("2026-11-15T04:30:00Z"));
+            new Money(new BigDecimal("1500.00"), Currency.INR), Instant.parse("2026-11-15T04:30:00Z"), false);
 
     /** Throws the scripted failures in order, then returns {@link #RESULT}; counts the attempts. */
     static final class ScriptedUseCase implements TransferFundsUseCase {

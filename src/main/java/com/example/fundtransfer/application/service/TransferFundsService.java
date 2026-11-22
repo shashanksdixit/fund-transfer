@@ -15,6 +15,7 @@ import com.example.fundtransfer.domain.DailyLimitExceededException;
 import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.InsufficientFundsException;
 import com.example.fundtransfer.domain.Money;
+import com.example.fundtransfer.domain.RequestIdAlreadyUsedException;
 import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
@@ -22,6 +23,7 @@ import com.example.fundtransfer.domain.SourceCurrencyMismatchException;
 import com.example.fundtransfer.domain.Transfer;
 import com.example.fundtransfer.domain.TransferAmount;
 import java.time.Instant;
+import java.util.Optional;
 
 public class TransferFundsService implements TransferFundsUseCase {
 
@@ -40,6 +42,10 @@ public class TransferFundsService implements TransferFundsUseCase {
 
     @Override
     public TransferResult transfer(TransferFundsCommand command) {
+        Optional<Transfer> original = originalOf(command);
+        if (original.isPresent()) {
+            return TransferResult.replayOf(original.get());
+        }
         Instant now = timeSource.now();
         Money amount = TransferAmount.of(command.amount(), command.currency()).value();
         Account source = sourceAccount(command.sourceAccountId());
@@ -54,6 +60,20 @@ public class TransferFundsService implements TransferFundsUseCase {
                 amount, now);
         transfers.save(transfer);
         return TransferResult.from(transfer);
+    }
+
+    /**
+     * R8, D10: checked first, on the raw request. The accepted transfer stored under this request id (bank-wide,
+     * D12), if any; a stored transfer with different details rejects the request (D8). Only accepted transfers are
+     * stored, so a rejected request id is evaluated again as new (D9).
+     */
+    private Optional<Transfer> originalOf(TransferFundsCommand command) {
+        Optional<Transfer> original = transfers.findByRequestId(command.requestId());
+        if (original.isPresent() && !original.get().matches(command.sourceAccountId(),
+                command.destinationAccountId(), command.amount(), command.currency())) {
+            throw new RequestIdAlreadyUsedException();
+        }
+        return original;
     }
 
     /** R2, D16: the source gets specific reasons, "does not exist" before "frozen". */

@@ -20,6 +20,7 @@ import com.example.fundtransfer.domain.DestinationAccountCannotReceiveException;
 import com.example.fundtransfer.domain.InsufficientFundsException;
 import com.example.fundtransfer.domain.Money;
 import com.example.fundtransfer.domain.RequestId;
+import com.example.fundtransfer.domain.RequestIdAlreadyUsedException;
 import com.example.fundtransfer.domain.SameAccountException;
 import com.example.fundtransfer.domain.SourceAccountFrozenException;
 import com.example.fundtransfer.domain.SourceAccountNotFoundException;
@@ -36,6 +37,8 @@ class TransferFundsServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-15T04:30:00Z"); // 10:00 Asia/Kolkata
     private static final TransferId TRANSFER_ID = new TransferId(UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7"));
+    private static final TransferId ORIGINAL_TRANSFER_ID =
+            new TransferId(UUID.fromString("0b6f3c3e-5d1a-4a8e-9f3e-2c1d7a9b4e10"));
 
     private final InMemoryAccountRepository accounts = new InMemoryAccountRepository();
     private final InMemoryTransferRepository transfers = new InMemoryTransferRepository();
@@ -64,7 +67,7 @@ class TransferFundsServiceTest {
         TransferResult result = service.transfer(r7e1Command());
 
         assertThat(result).isEqualTo(new TransferResult(TRANSFER_ID, new RequestId("REQ-0061"),
-                new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("1234.56"), NOW));
+                new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("1234.56"), NOW, false));
     }
 
     @Test
@@ -226,6 +229,59 @@ class TransferFundsServiceTest {
         assertThatThrownBy(() -> service.transfer(command("REQ-0044", "ACC-2001", "ACC-1001", "10000.01", Currency.INR)))
                 .isInstanceOf(InsufficientFundsException.class);
         assertNoBalanceChanged();
+    }
+
+    @Test
+    void r8_e1_resubmission_returns_original_outcome_and_moves_nothing() {
+        Transfer original = givenAcceptedReq0071();
+
+        TransferResult result = service.transfer(command("REQ-0071", "ACC-1001", "ACC-2001", "1000.00", Currency.INR));
+
+        assertThat(result).isEqualTo(new TransferResult(ORIGINAL_TRANSFER_ID, new RequestId("REQ-0071"),
+                new AccountId("ACC-1001"), new AccountId("ACC-2001"), inr("1000.00"), original.executedAt(), true));
+        assertNoBalanceChanged();
+        assertThat(transfers.totalSentOn(new AccountId("ACC-1001"), BusinessDay.containing(NOW), Currency.INR))
+                .isEqualTo(inr("1000.00"));
+    }
+
+    @Test
+    void r8_e3_reused_request_id_with_different_amount_is_rejected_and_moves_nothing() {
+        givenAcceptedReq0071();
+
+        assertThatThrownBy(() -> service.transfer(command("REQ-0071", "ACC-1001", "ACC-2001", "2000.00", Currency.INR)))
+                .isInstanceOf(RequestIdAlreadyUsedException.class);
+        assertNoBalanceChanged();
+        assertThat(transfers.totalSentOn(new AccountId("ACC-1001"), BusinessDay.containing(NOW), Currency.INR))
+                .isEqualTo(inr("1000.00"));
+    }
+
+    @Test
+    void r8_e4_reused_request_id_from_another_source_is_rejected() {
+        givenAcceptedReq0071();
+
+        assertThatThrownBy(() -> service.transfer(command("REQ-0071", "ACC-2001", "ACC-1001", "1000.00", Currency.INR)))
+                .isInstanceOf(RequestIdAlreadyUsedException.class);
+        assertNoBalanceChanged();
+    }
+
+    @Test
+    void d10_reused_request_id_is_reported_before_invalid_amount() {
+        givenAcceptedReq0071();
+
+        assertThatThrownBy(() -> service.transfer(command("REQ-0071", "ACC-1001", "ACC-2001", "0.00", Currency.INR)))
+                .isInstanceOf(RequestIdAlreadyUsedException.class);
+        assertNoBalanceChanged();
+    }
+
+    /**
+     * R8-E1 Given: REQ-0071 was accepted at 09:55 (1,000.00 INR from ACC-1001 to ACC-2001). Only the transfer is
+     * stored, so the balances stay at their reference values: any change shows that money moved again.
+     */
+    private Transfer givenAcceptedReq0071() {
+        Transfer original = new Transfer(ORIGINAL_TRANSFER_ID, new RequestId("REQ-0071"), new AccountId("ACC-1001"),
+                new AccountId("ACC-2001"), inr("1000.00"), NOW.minusSeconds(300));
+        transfers.save(original);
+        return original;
     }
 
     private static TransferFundsCommand command(String requestId, String source, String destination, String amount,

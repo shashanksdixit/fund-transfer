@@ -62,6 +62,21 @@ public abstract class TransferRepositoryContract {
         assertThat(repository().totalSentOn(ACC_1001, DAY, Currency.INR)).isEqualTo(inr("0.00"));
     }
 
+    @Test
+    void unknown_request_id_is_not_found() {
+        assertThat(repository().findByRequestId(new RequestId("REQ-0071"))).isEmpty();
+    }
+
+    @Test
+    void saved_transfer_is_found_by_its_request_id() {
+        repository().save(transfer(ACC_1002, ACC_1001, "5000.00", DAY.start()));
+        Transfer req0071 = new Transfer(new TransferId(UUID.randomUUID()), new RequestId("REQ-0071"),
+                ACC_1001, new AccountId("ACC-2001"), inr("1000.00"), Instant.parse("2026-11-15T04:30:00Z"));
+        repository().save(req0071);
+
+        assertThat(repository().findByRequestId(new RequestId("REQ-0071"))).contains(req0071);
+    }
+
     protected static Transfer transfer(AccountId source, AccountId destination, String amount, Instant executedAt) {
         return new Transfer(new TransferId(UUID.randomUUID()), new RequestId("REQ-" + UUID.randomUUID()),
                 source, destination, inr(amount), executedAt);
