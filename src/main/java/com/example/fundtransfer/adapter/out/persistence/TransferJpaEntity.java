@@ -6,20 +6,27 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.data.domain.Persistable;
 
 /**
  * Persistence model of an accepted transfer. The request id is unique (D25): of two simultaneous requests with the
  * same request id, only one can be stored.
+ * <p>
+ * T14: the id is assigned, so {@link #isNew()} tells Spring Data to persist (insert, failing on an existing id)
+ * instead of merge (silently overwriting the row). Instances are built per save and not reused afterwards, so isNew
+ * is only cleared by {@link PostLoad}.
  */
 @Entity
 @Table(name = "transfer",
         uniqueConstraints = @UniqueConstraint(name = TransferJpaEntity.UNIQUE_REQUEST_ID, columnNames = "request_id"))
-class TransferJpaEntity {
+class TransferJpaEntity implements Persistable<UUID> {
 
     static final String UNIQUE_REQUEST_ID = "uk_transfer_request_id";
 
@@ -45,6 +52,9 @@ class TransferJpaEntity {
     @Column(nullable = false)
     private Instant executedAt;
 
+    @Transient
+    private boolean isNew = true;
+
     protected TransferJpaEntity() {
     }
 
@@ -59,8 +69,19 @@ class TransferJpaEntity {
         this.executedAt = executedAt;
     }
 
-    UUID getId() {
+    @Override
+    public UUID getId() {
         return id;
+    }
+
+    @Override
+    public boolean isNew() {
+        return isNew;
+    }
+
+    @PostLoad
+    void markNotNew() {
+        isNew = false;
     }
 
     String getRequestId() {

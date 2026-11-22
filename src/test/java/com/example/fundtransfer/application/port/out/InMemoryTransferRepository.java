@@ -23,6 +23,9 @@ public class InMemoryTransferRepository implements TransferRepository {
         if (findByRequestId(transfer.requestId()).isPresent()) {
             throw new DuplicateRequestIdException();
         }
+        if (transfers.stream().anyMatch(stored -> stored.id().equals(transfer.id()))) {
+            throw new IllegalStateException("a transfer with this transfer id is already stored");
+        }
         transfers.add(transfer);
     }
 
@@ -31,6 +34,7 @@ public class InMemoryTransferRepository implements TransferRepository {
         return transfers.stream()
                 .filter(transfer -> transfer.source().equals(source))
                 .filter(transfer -> day.contains(transfer.executedAt()))
+                .filter(transfer -> transfer.amount().currency() == currency)
                 .map(Transfer::amount)
                 .reduce(new Money(new BigDecimal("0.00"), currency), Money::plus);
     }
