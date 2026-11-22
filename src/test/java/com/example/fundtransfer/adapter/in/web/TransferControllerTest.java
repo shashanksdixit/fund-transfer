@@ -217,6 +217,86 @@ class TransferControllerTest {
                         """);
     }
 
+    @Test
+    void r8_e2_missing_request_id_is_400_request_id_required() {
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"sourceAccountId":"ACC-1001","destinationAccountId":"ACC-1002",
+                         "amount":"100.00","currency":"INR"}
+                        """))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/request-id-required",
+                         "title":"Request identifier required","status":400,
+                         "detail":"a request identifier is required","instance":"/transfers",
+                         "code":"REQUEST_ID_REQUIRED"}
+                        """);
+    }
+
+    @Test
+    void contract_violation_is_400_invalid_request_with_invalid_params() {
+        var response = assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"requestId":"REQ-0901","sourceAccountId":"acc-1001","destinationAccountId":"ACC-1002",
+                         "amount":"100.00","currency":"INR"}
+                        """))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson();
+        response.extractingPath("$.type").isEqualTo("https://example.com/problems/invalid-request");
+        response.extractingPath("$.title").isEqualTo("Invalid request");
+        response.extractingPath("$.status").isEqualTo(400);
+        response.extractingPath("$.detail").isEqualTo("the request is invalid");
+        response.extractingPath("$.instance").isEqualTo("/transfers");
+        response.extractingPath("$.code").isEqualTo("INVALID_REQUEST");
+        // A14: clients rely on invalidParams[].name only, never on reason
+        response.extractingPath("$.invalidParams[*].name").asArray().containsExactly("sourceAccountId");
+    }
+
+    @Test
+    void a4_empty_request_id_is_400_request_id_required() {
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"requestId":"","sourceAccountId":"ACC-1001","destinationAccountId":"ACC-1002",
+                         "amount":"100.00","currency":"INR"}
+                        """))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/request-id-required",
+                         "title":"Request identifier required","status":400,
+                         "detail":"a request identifier is required","instance":"/transfers",
+                         "code":"REQUEST_ID_REQUIRED"}
+                        """);
+    }
+
+    @Test
+    void malformed_request_id_is_400_invalid_request() {
+        var response = assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"requestId":"REQ 0001","sourceAccountId":"ACC-1001","destinationAccountId":"ACC-1002",
+                         "amount":"100.00","currency":"INR"}
+                        """))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson();
+        response.extractingPath("$.code").isEqualTo("INVALID_REQUEST");
+        response.extractingPath("$.invalidParams[*].name").asArray().containsExactly("requestId");
+    }
+
+    @Test
+    void a_missing_request_id_wins_over_other_violations() {
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"sourceAccountId":"acc-1001","destinationAccountId":"ACC-1002",
+                         "amount":"100.00","currency":"INR"}
+                        """))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/request-id-required",
+                         "title":"Request identifier required","status":400,
+                         "detail":"a request identifier is required","instance":"/transfers",
+                         "code":"REQUEST_ID_REQUIRED"}
+                        """);
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class FakeUseCaseConfiguration {
 

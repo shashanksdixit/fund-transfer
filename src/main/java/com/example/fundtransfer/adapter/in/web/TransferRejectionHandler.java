@@ -6,7 +6,6 @@ import com.example.fundtransfer.domain.RejectionReason;
 import com.example.fundtransfer.domain.TransferRejectedException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
-import java.util.Locale;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -19,14 +18,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 class TransferRejectionHandler {
 
-    private static final String PROBLEM_TYPE_BASE = "https://example.com/problems/";
-
     /** The contract's code and fixed title (A16) for one rejection reason. */
     private record ProblemKind(CodeEnum code, String title) {
 
-        /** A16: type is {@code https://example.com/problems/<kebab-code>}, derived from the contract code. */
         URI type() {
-            return URI.create(PROBLEM_TYPE_BASE + code.getValue().toLowerCase(Locale.ROOT).replace('_', '-'));
+            return ProblemTypes.of(code);
         }
     }
 
