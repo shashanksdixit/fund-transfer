@@ -6,6 +6,7 @@ import com.example.fundtransfer.domain.RejectionReason;
 import com.example.fundtransfer.domain.TransferRejectedException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -14,8 +15,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Maps business rejections to RFC 9457 Problem Details (A15, A16). The reason text comes from the domain.
+ *
+ * <p>Explicit order before {@link UnexpectedErrorHandler}: advices without {@code @Order} tie at lowest
+ * precedence, and a tie would leave the outcome to bean registration order.
  */
 @RestControllerAdvice
+@Order(0)
 class TransferRejectionHandler {
 
     /** The contract's code and fixed title (A16) for one rejection reason. */

@@ -24,8 +24,11 @@ import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -333,6 +336,93 @@ class TransferControllerTest {
                          "detail":"a request identifier is required","instance":"/transfers",
                          "code":"REQUEST_ID_REQUIRED"}
                         """);
+    }
+
+    @Test
+    void malformed_json_is_400_invalid_request_without_invalid_params() {
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"requestId":"REQ-0902","sourceAccountId":"ACC-1001",
+                        """))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/invalid-request","title":"Invalid request",
+                         "status":400,"detail":"the request is invalid","instance":"/transfers",
+                         "code":"INVALID_REQUEST"}
+                        """);
+    }
+
+    @Test
+    void unsupported_currency_is_400_invalid_request_naming_currency() {
+        var result = mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"requestId":"REQ-0901","sourceAccountId":"ACC-1001","destinationAccountId":"ACC-1002",
+                         "amount":"100.00","currency":"EUR"}
+                        """).exchange();
+
+        var response = assertThat(result)
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson();
+        response.extractingPath("$.code").isEqualTo("INVALID_REQUEST");
+        response.extractingPath("$.detail").isEqualTo("the request is invalid");
+        // A14: clients rely on invalidParams[].name only, never on reason
+        response.extractingPath("$.invalidParams[*].name").asArray().containsExactly("currency");
+        // the reason is fixed text: nothing from Jackson's message or the generated code leaks
+        assertThat(result).bodyText()
+                .doesNotContain("Dto")
+                .doesNotContain("jackson")
+                .doesNotContain("Unexpected value")
+                .doesNotContain("INR, USD")
+                .doesNotContain("EUR");
+    }
+
+    @Test
+    void amount_as_json_object_is_400_invalid_request_naming_amount() {
+        var response = assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"requestId":"REQ-0903","sourceAccountId":"ACC-1001","destinationAccountId":"ACC-1002",
+                         "amount":{"value":"100.00"},"currency":"INR"}
+                        """))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson();
+        response.extractingPath("$.code").isEqualTo("INVALID_REQUEST");
+        // triangulation: the name comes from the unreadable field, not from a constant
+        response.extractingPath("$.invalidParams[*].name").asArray().containsExactly("amount");
+    }
+
+    @Test
+    void unexpected_failure_is_500_internal_error_without_internal_details() {
+        useCase.willThrow(new IllegalStateException("secret-internal-detail"));
+
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST))
+                .hasStatus(500)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        {"type":"https://example.com/problems/internal-error","title":"Internal error",
+                         "status":500,"detail":"an unexpected error occurred","instance":"/transfers",
+                         "code":"INTERNAL_ERROR"}
+                        """);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void unexpected_failure_is_logged_at_error_with_stack_trace(CapturedOutput output) {
+        useCase.willThrow(new IllegalStateException("secret-internal-detail"));
+
+        mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST).exchange();
+
+        // operations need the failure and its stack trace server-side; the client does not get them (A17)
+        assertThat(output.getAll())
+                .containsPattern("ERROR .*" + UnexpectedErrorHandler.class.getSimpleName())
+                .contains("java.lang.IllegalStateException: secret-internal-detail")
+                .contains("at " + TransferControllerTest.class.getName());
+    }
+
+    @Test
+    void unsupported_media_type_keeps_springs_415() {
+        // the A17 catch-all must not turn framework exceptions that carry a status into 500
+        assertThat(mvc.post().uri("/transfers").contentType(MediaType.TEXT_PLAIN).content(R7_E1_REQUEST))
+                .hasStatus(415);
     }
 
     @TestConfiguration(proxyBeanMethods = false)

@@ -16,4 +16,13 @@ class ClockTimeSourceTest {
 
         assertThat(timeSource.now()).isEqualTo(instant);
     }
+
+    @Test
+    void now_is_truncated_to_whole_seconds() {
+        // T1 / A13: executedAt has second precision; truncated once at the source so stored and replayed match
+        Instant withMillis = Instant.parse("2026-11-15T04:30:00.123Z");
+        ClockTimeSource timeSource = new ClockTimeSource(Clock.fixed(withMillis, ZoneId.of("Asia/Kolkata")));
+
+        assertThat(timeSource.now()).isEqualTo(Instant.parse("2026-11-15T04:30:00Z"));
+    }
 }

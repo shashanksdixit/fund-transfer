@@ -20,11 +20,20 @@ public class TransferApiDriver {
     }
 
     public ApiResponse submit(TransferRequestBody request) {
+        return send(request.body());
+    }
+
+    /** Sends the text as the body unchanged (Content-Type application/json): for bodies a map cannot express. */
+    public ApiResponse submitRaw(String json) {
+        return send(json);
+    }
+
+    private ApiResponse send(Object body) {
         ExchangeResult result = client().post()
                 .uri("/transfers")
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON)
-                .body(request.body())
+                .body(body)
                 .exchange()
                 .returnResult();
         byte[] content = result.getResponseBodyContent();
