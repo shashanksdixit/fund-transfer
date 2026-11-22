@@ -500,7 +500,7 @@ components:
         code: INVALID_REQUEST
         invalidParams:
           - name: currency
-            reason: must be one of [INR, USD]
+            reason: has an invalid value
     malformed-json-Problem:
       summary: Contract-level example (not a spec example) - malformed JSON body, no invalidParams
       value:
