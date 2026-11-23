@@ -97,6 +97,8 @@
 							<generatorName>spring</generatorName>
 							<apiPackage>com.example.fundtransfer.adapter.in.web.generated.api</apiPackage>
 							<modelPackage>com.example.fundtransfer.adapter.in.web.generated.model</modelPackage>
+							<!-- TransferRequestDto, CurrencyDto, ...: no name clash with domain types -->
+							<modelNameSuffix>Dto</modelNameSuffix>
 							<!-- interfaces and models only: no supporting files (ApiUtil, README, pom, application class) -->
 							<generateSupportingFiles>false</generateSupportingFiles>
 							<generateApiTests>false</generateApiTests>
@@ -119,6 +121,11 @@
 						</configuration>
 					</execution>
 				</executions>
+			</plugin>
+			<plugin>
+				<!-- runs *IT classes (acceptance tests) in ./mvnw verify; version and executions come from the Boot parent -->
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
 			</plugin>
 		</plugins>
 	</build>

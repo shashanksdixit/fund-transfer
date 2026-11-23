@@ -71,6 +71,9 @@ Wait for me to reply `go`.
      missing; application context fails only for a missing production bean; 404 because no controller
      implements the generated interface; wrong status/body because behaviour is missing.
    - **WRONG REASON:** typo, test bug, harness bug, wrong expectation. Fix these in test code only and re-run.
+   - **GREEN ON ARRIVAL:** the test passes immediately because existing behaviour already covers it.
+     Report the reason, then prove the test can fail: temporarily change one expected value, run it, show
+     the failure, and restore it. A test that has never failed proves nothing.
 4. Stop when every selected test is red for the right reason. Do not write production code.
 
 Finish with: files created/changed, the exact failure for each test (first relevant line), the classification,
