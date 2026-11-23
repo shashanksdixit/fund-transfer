@@ -49,6 +49,14 @@ public abstract class TransferRepositoryContract {
         assertThat(repository().totalSentOn(ACC_1001, DAY, Currency.INR)).isEqualTo(inr("0.00"));
     }
 
+    /** D6: the day ends exclusively; a transfer at the next midnight belongs to the next day. */
+    @Test
+    void transfer_at_end_of_day_does_not_count() {
+        repository().save(transfer(ACC_1001, ACC_1002, "15000.00", DAY.end()));
+
+        assertThat(repository().totalSentOn(ACC_1001, DAY, Currency.INR)).isEqualTo(inr("0.00"));
+    }
+
     @Test
     void incoming_transfers_do_not_count() {
         repository().save(transfer(ACC_1002, ACC_1001, "5000.00", DAY.start()));
@@ -63,7 +71,7 @@ public abstract class TransferRepositoryContract {
         assertThat(repository().totalSentOn(ACC_1001, DAY, Currency.INR)).isEqualTo(inr("0.00"));
     }
 
-    /** T11: the total is per currency; a transfer in another currency is not part of it. */
+    /** The total is per currency (the port's currency parameter); a transfer in another currency is not part of it. */
     @Test
     void transfers_in_another_currency_do_not_count() {
         repository().save(new Transfer(new TransferId(UUID.randomUUID()), new RequestId("REQ-" + UUID.randomUUID()),
@@ -101,7 +109,7 @@ public abstract class TransferRepositoryContract {
     }
 
     /**
-     * T14: a transfer id is stored at most once; the original stays unchanged. Not D25: the failure must not be
+     * A transfer id is stored at most once; the original stays unchanged. Not D25: the failure must not be
      * {@link DuplicateRequestIdException}, or the retry would replay the wrong transfer.
      */
     @Test

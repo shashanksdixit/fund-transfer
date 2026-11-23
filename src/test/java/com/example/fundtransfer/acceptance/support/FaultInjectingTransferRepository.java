@@ -10,7 +10,7 @@ import com.example.fundtransfer.domain.Transfer;
 import java.util.Optional;
 
 /**
- * T10 / A17 fault injection: delegates to the real transfer adapter, except that saving the transfer of
+ * A17 fault injection: delegates to the real transfer adapter, except that saving the transfer of
  * {@link #FAULT_REQUEST_ID} throws an unexpected {@link RuntimeException}. The failure happens after both accounts
  * were changed in the same transaction, so unchanged balances also prove the rollback.
  */

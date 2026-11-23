@@ -44,6 +44,8 @@ class TransferControllerTest {
              "amount":"1234.56","currency":"INR"}
             """;
 
+    private static final String UNEXPECTED_ERROR_LOG = "ERROR .*" + UnexpectedErrorHandler.class.getSimpleName();
+
     @Autowired
     private MockMvcTester mvc;
 
@@ -423,6 +425,41 @@ class TransferControllerTest {
         // the A17 catch-all must not turn framework exceptions that carry a status into 500
         assertThat(mvc.post().uri("/transfers").contentType(MediaType.TEXT_PLAIN).content(R7_E1_REQUEST))
                 .hasStatus(415);
+    }
+
+    // ERROR with a stack trace is for unexpected failures only: expected outcomes must not reach the catch-all's log.
+    // Each test checks the log first, so a misrouted request fails on the log, not only on the status.
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void business_rejection_is_not_logged_at_error(CapturedOutput output) {
+        useCase.willThrow(new InsufficientFundsException());
+
+        var result = mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content(R7_E1_REQUEST)
+                .exchange();
+
+        assertThat(output.getAll()).doesNotContainPattern(UNEXPECTED_ERROR_LOG);
+        assertThat(result).hasStatus(422);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void contract_violation_is_not_logged_at_error(CapturedOutput output) {
+        var result = mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"requestId":"REQ-0902","sourceAccountId":"ACC-1001",
+                        """).exchange();
+
+        assertThat(output.getAll()).doesNotContainPattern(UNEXPECTED_ERROR_LOG);
+        assertThat(result).hasStatus(400);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void framework_4xx_is_not_logged_at_error(CapturedOutput output) {
+        var result = mvc.post().uri("/transfers").contentType(MediaType.TEXT_PLAIN).content(R7_E1_REQUEST).exchange();
+
+        assertThat(output.getAll()).doesNotContainPattern(UNEXPECTED_ERROR_LOG);
+        assertThat(result).hasStatus(415);
     }
 
     @TestConfiguration(proxyBeanMethods = false)

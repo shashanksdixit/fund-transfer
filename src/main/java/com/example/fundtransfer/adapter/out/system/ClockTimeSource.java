@@ -18,7 +18,7 @@ public class ClockTimeSource implements TimeSource {
 
     @Override
     public Instant now() {
-        // T1 / A13: second precision, once at the source: stored, returned and replayed executedAt are identical
+        // A13: second precision, once at the source: stored, returned and replayed executedAt are identical
         return clock.instant().truncatedTo(ChronoUnit.SECONDS);
     }
 }

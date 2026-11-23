@@ -51,7 +51,8 @@ class AccountPersistenceAdapterTest extends AccountRepositoryContract {
         springDataRepository.deleteAll();
     }
 
-    /** T8: an account read before another transaction committed a change to it cannot be saved (no lost update). */
+    /** No lost update (R5 under concurrency): an account read before another transaction committed a change to it
+     * cannot be saved. */
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void save_after_a_concurrent_commit_fails_with_optimistic_locking() {

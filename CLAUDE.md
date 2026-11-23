@@ -41,6 +41,8 @@ Dependency rules (enforced by ArchUnit tests):
 - The contract `src/main/resources/openapi/fund-transfer-api.yaml` is the single source of truth.
 - Order of work: change contract -> regenerate (`./mvnw compile`) -> implement the generated interface.
 - Errors use RFC 9457 Problem Details (`application/problem+json`).
+- Error formats are contract-first too: a new error case or a change to a problem's fields (e.g. `invalidParams`)
+  starts as a contract change with a named example.
 - Never change the contract silently to make code easier; propose the change and wait for approval.
 
 ## Development workflow (ATDD + TDD)
@@ -50,10 +52,16 @@ Dependency rules (enforced by ArchUnit tests):
    - Location `src/test/java/com/example/fundtransfer/acceptance/`, class names end with `AcceptanceIT`.
    - Real HTTP against the running app (`@SpringBootTest(webEnvironment = RANDOM_PORT)`) and H2.
    - Every test method name or `@DisplayName` references its example ID (e.g. `R2-E1`).
+   - The acceptance driver uses `SimpleClientHttpRequestFactory`; do not switch to the JDK client: through
+     `JdkClientHttpRequestFactory` some POSTs sent their headers but not their body (20 stalls in 4000 probe POSTs;
+     0 in 4000 with `SimpleClientHttpRequestFactory` or raw `java.net.http`), so the server waited 60 s and
+     answered 408.
 3. **Unit tests (inner loop), strictly one at a time**: write ONE failing test -> run it and show
    the failure -> write the minimum code to pass -> run tests -> refactor -> repeat.
    - Domain tests: plain JUnit, no Spring context.
    - Application service tests: in-memory fakes for out ports (prefer fakes over Mockito).
+   - Port contract tests (`*RepositoryContract`) are inherited by the JPA adapter tests and run without a test
+     transaction, so every call commits and reads hit H2; do not add `@Transactional`.
 4. An acceptance test turns green only when all its inner-loop work is done.
 5. A failing test must fail for the right reason (assertion or missing behaviour), not a typo.
 
@@ -64,8 +72,13 @@ Dependency rules (enforced by ArchUnit tests):
 - Time: inject the clock through an out port. Never call `Instant.now()` / `LocalDate.now()` directly.
 - Prefer Java records for value objects, commands, results. Constructor injection only.
 - Domain errors are specific exceptions (e.g. `InsufficientFundsException`), mapped to HTTP in the web adapter.
-- Domain exceptions are unchecked (extend `RuntimeException`): the transaction decorator in `config` rolls back
-  only on unchecked exceptions.
+- Domain exceptions are unchecked (extend `RuntimeException`), so they cross ports and the `TransactionCallback`
+  in `config` without being wrapped; any exception that leaves the use case rolls the transaction back.
+- Every `@RestControllerAdvice` has an explicit `@Order`: specific handlers `@Order(0)`, the catch-all
+  `UnexpectedErrorHandler` `LOWEST_PRECEDENCE`; the catch-all rethrows `ErrorResponse` so framework 4xx keep their
+  status.
+- JPA entities with an assigned id implement `Persistable` (`isNew` cleared by `@PostLoad` and `@PostPersist`), so save
+  inserts and a duplicate id fails instead of silently merging.
 
 ## Boundaries - ask before doing any of these
 - Adding or upgrading dependencies/plugins in `pom.xml`.

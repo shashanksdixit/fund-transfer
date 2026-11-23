@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
 /**
- * Contract-level acceptance tests (backlog T1, T7, T10) against src/main/resources/openapi/fund-transfer-api.yaml.
+ * Contract-level acceptance tests (A4, A13, A14, A17) against src/main/resources/openapi/fund-transfer-api.yaml.
  * Every expected value comes from an A-decision or a named example of the contract; balances come from the
  * spec's reference accounts.
  */
@@ -45,8 +45,8 @@ class TransferApiContractIT extends AcceptanceTestBase {
     }
 
     @Test
-    @DisplayName("T1 / A13: executedAt is truncated to whole seconds (clock at 10:00:00.123)")
-    void t1_a13_executed_at_has_second_precision() {
+    @DisplayName("A13: executedAt is truncated to whole seconds (clock at 10:00:00.123)")
+    void a13_executed_at_has_second_precision() {
         clock.setTo(LocalDateTime.of(2026, 11, 15, 10, 0, 0, 123_000_000));
 
         // R7-E1-Request example
@@ -79,8 +79,8 @@ class TransferApiContractIT extends AcceptanceTestBase {
     }
 
     @Test
-    @DisplayName("T7 / A14 / CONTRACT malformed-json: a body that cannot be parsed is INVALID_REQUEST without invalidParams")
-    void t7_a14_contract_malformed_json_is_invalid_request() {
+    @DisplayName("A14 / CONTRACT malformed-json: a body that cannot be parsed is INVALID_REQUEST without invalidParams")
+    void a14_contract_malformed_json_is_invalid_request() {
         ApiResponse response = transferApi.submitRaw("{\"requestId\":\"REQ-0902\",\"sourceAccountId\":\"ACC-1001\",");
 
         // malformed-json-Problem example
@@ -90,8 +90,8 @@ class TransferApiContractIT extends AcceptanceTestBase {
     }
 
     @Test
-    @DisplayName("T7 / A14 / CONTRACT invalid-currency: currency EUR is INVALID_REQUEST naming currency")
-    void t7_a14_contract_invalid_currency_is_invalid_request() {
+    @DisplayName("A14 / CONTRACT invalid-currency: currency EUR is INVALID_REQUEST naming currency")
+    void a14_contract_invalid_currency_is_invalid_request() {
         // invalid-currency-Request example
         ApiResponse response = transferApi.submit(aTransfer()
                 .requestId("REQ-0901")
@@ -109,8 +109,8 @@ class TransferApiContractIT extends AcceptanceTestBase {
     }
 
     @Test
-    @DisplayName("T7 / A4: an empty requestId is treated as missing: REQUEST_ID_REQUIRED")
-    void t7_a4_empty_request_id_is_request_id_required() {
+    @DisplayName("A4: an empty requestId is treated as missing: REQUEST_ID_REQUIRED")
+    void a4_empty_request_id_is_request_id_required() {
         ApiResponse response = transferApi.submit(aTransfer()
                 .requestId("")
                 .from("ACC-1001")
@@ -125,8 +125,8 @@ class TransferApiContractIT extends AcceptanceTestBase {
     }
 
     @Test
-    @DisplayName("T10 / A17 / CONTRACT internal-error: an unexpected failure is INTERNAL_ERROR without internal details")
-    void t10_a17_contract_internal_error_without_internal_details() {
+    @DisplayName("A17 / CONTRACT internal-error: an unexpected failure is INTERNAL_ERROR without internal details")
+    void a17_contract_internal_error_without_internal_details() {
         ApiResponse response = transferApi.submit(aTransfer()
                 .requestId(FAULT_REQUEST_ID)
                 .from("ACC-1001")

@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
@@ -19,9 +20,9 @@ import org.springframework.data.domain.Persistable;
  * Persistence model of an accepted transfer. The request id is unique (D25): of two simultaneous requests with the
  * same request id, only one can be stored.
  * <p>
- * T14: the id is assigned, so {@link #isNew()} tells Spring Data to persist (insert, failing on an existing id)
- * instead of merge (silently overwriting the row). Instances are built per save and not reused afterwards, so isNew
- * is only cleared by {@link PostLoad}.
+ * The id is assigned, so {@link #isNew()} tells Spring Data to persist (insert, failing on an existing id)
+ * instead of merge (silently overwriting the row). isNew is cleared once the entity is stored ({@link PostPersist})
+ * or read ({@link PostLoad}), so a saved or loaded instance can be merged or deleted.
  */
 @Entity
 @Table(name = "transfer",
@@ -80,6 +81,7 @@ class TransferJpaEntity implements Persistable<UUID> {
     }
 
     @PostLoad
+    @PostPersist
     void markNotNew() {
         isNew = false;
     }

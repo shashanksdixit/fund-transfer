@@ -46,9 +46,10 @@ public class TransferApiDriver {
 
     /**
      * Created lazily: the random port is only known once the server has started.
-     * {@link SimpleClientHttpRequestFactory} (HttpURLConnection, HTTP/1.1) on purpose (T12): through
-     * {@code JdkClientHttpRequestFactory} about 1 POST in 400 sent its headers but never its body,
-     * so the server waited 60 s and answered 408. Raw java.net.http and HttpURLConnection never stalled.
+     * {@link SimpleClientHttpRequestFactory} (HttpURLConnection, HTTP/1.1) on purpose: through
+     * {@code JdkClientHttpRequestFactory} some POSTs sent their headers but not their body (20 stalls in 4000 probe
+     * POSTs; 0 in 4000 with SimpleClientHttpRequestFactory or raw java.net.http), so the server waited 60 s and
+     * answered 408.
      */
     private RestTestClient client() {
         if (client == null) {

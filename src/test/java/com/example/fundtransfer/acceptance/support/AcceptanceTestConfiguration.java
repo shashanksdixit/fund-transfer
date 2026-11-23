@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 
 /**
- * Test-only beans for acceptance tests: the controllable clock, the drivers and the fault injection (T10).
+ * Test-only beans for acceptance tests: the controllable clock, the drivers and the fault injection (A17).
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class AcceptanceTestConfiguration {
@@ -21,7 +21,7 @@ public class AcceptanceTestConfiguration {
         return new TestClock();
     }
 
-    /** T10 / A17: the real transfer adapter, except that saving {@code REQ-FAULT-0001} fails unexpectedly. */
+    /** A17: the real transfer adapter, except that saving {@code REQ-FAULT-0001} fails unexpectedly. */
     @Bean
     @Primary
     FaultInjectingTransferRepository faultInjectingTransferRepository(TransferPersistenceAdapter real) {

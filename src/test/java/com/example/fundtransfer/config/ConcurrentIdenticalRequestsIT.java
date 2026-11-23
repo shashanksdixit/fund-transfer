@@ -40,7 +40,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * D25 / T4: two requests with the same request id arriving at the same time are executed at most once (R8). Runs
+ * D25: two requests with the same request id arriving at the same time are executed at most once (R8). Runs
  * the real wiring (retry, transaction, service, JPA adapters) against H2. A barrier makes both requests look up the
  * request id before either saves, so both see "not used yet" and the race is deterministic. No test transaction:
  * every commit is real, so committed data is cleaned up here.

@@ -23,9 +23,9 @@ public class AccountPersistenceAdapter implements AccountRepository {
     }
 
     /**
-     * T8: updates the entity loaded earlier in the same transaction (it carries the version that was read), so a
-     * concurrent commit in between makes the flush fail with an optimistic-locking failure. A new account is
-     * inserted.
+     * No lost update under concurrent transfers (R5): updates the entity loaded earlier in the same transaction (it
+     * carries the version that was read), so a concurrent commit in between makes the flush fail with an
+     * optimistic-locking failure. A new account is inserted.
      */
     @Override
     public void save(Account account) {

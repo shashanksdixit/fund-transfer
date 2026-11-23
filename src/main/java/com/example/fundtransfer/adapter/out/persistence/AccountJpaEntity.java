@@ -13,7 +13,8 @@ import java.math.BigDecimal;
 
 /**
  * Persistence model of an account. Both amounts are in the account's single currency.
- * The version makes a concurrent change detectable: saving a stale account fails at commit (T8).
+ * The version makes a concurrent change detectable: saving a stale account fails at commit (no lost update under
+ * concurrent transfers, R5).
  */
 @Entity
 @Table(name = "account")

@@ -22,7 +22,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
 
-/** T8: an optimistic-locking failure re-runs the whole (transactional) use case, at most 3 attempts. */
+/**
+ * No lost update (R5 under concurrency): an optimistic-locking failure re-runs the whole (transactional) use case, at
+ * most 3 attempts.
+ */
 class RetryingTransferFundsUseCaseTest {
 
     private static final TransferFundsCommand COMMAND = new TransferFundsCommand(

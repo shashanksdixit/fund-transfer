@@ -36,8 +36,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
 /**
- * T8: two concurrent transfers from the same source must not overdraw it (no lost update). Runs the real wiring
- * against H2. A barrier makes both transfers read the source before either saves, so the race is deterministic.
+ * No lost update (R5 under concurrency): two concurrent transfers from the same source must not overdraw it. Runs
+ * the real wiring against H2. A barrier makes both transfers read the source before either saves, so the race is
+ * deterministic.
  * No test transaction: every commit is real, so committed data is cleaned up here.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
@@ -107,7 +108,7 @@ class ConcurrentTransfersIT {
     }
 
     @Test
-    @DisplayName("T8: of two concurrent 1500.00 transfers from a 2000.00 balance, exactly one succeeds")
+    @DisplayName("R5, no lost update: of two concurrent 1500.00 transfers from a 2000.00 balance, exactly one succeeds")
     void concurrent_transfers_from_the_same_source_do_not_overdraw_it() throws Exception {
         accounts.save(account("ACC-1001", "100000.00", "25000.00"));
         accounts.save(account("ACC-1002", "5000.00", "25000.00"));

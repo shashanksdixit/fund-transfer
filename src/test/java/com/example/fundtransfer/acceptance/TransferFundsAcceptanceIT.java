@@ -789,7 +789,7 @@ class TransferFundsAcceptanceIT extends AcceptanceTestBase {
                 .isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .as("A18: content type %s", response.contentType()).isTrue();
 
-        assertThat(response.jsonKeys()).as("A16: problem fields only, no invalidParams (T7)")
+        assertThat(response.jsonKeys()).as("A16: problem fields only, no invalidParams (A14)")
                 .containsExactlyInAnyOrder("type", "title", "status", "detail", "instance", "code");
         assertThat(response.json("$.type")).as("A16").isEqualTo("https://example.com/problems/" + typeSlug);
         assertThat((String) response.json("$.title")).as("A16: title present").isNotBlank();

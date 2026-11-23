@@ -18,6 +18,12 @@ public class InMemoryTransferRepository implements TransferRepository {
 
     private final List<Transfer> transfers = new ArrayList<>();
 
+    /**
+     * Known difference from the JPA adapter, not pinned by the contract: a transfer that collides on both its
+     * transfer id and its request id fails here as {@link DuplicateRequestIdException} (the request id is checked
+     * first), while H2 reports whichever constraint it hits first. Unreachable in practice: every attempt gets a
+     * fresh UUID, so a transfer id never collides together with a D25 request id race.
+     */
     @Override
     public void save(Transfer transfer) {
         if (findByRequestId(transfer.requestId()).isPresent()) {

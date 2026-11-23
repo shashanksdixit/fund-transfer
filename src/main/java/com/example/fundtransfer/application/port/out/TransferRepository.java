@@ -15,7 +15,7 @@ public interface TransferRepository {
      * Stores an accepted transfer.
      *
      * @throws DuplicateRequestIdException D25: a transfer with the same request id is already stored
-     * @throws RuntimeException T14: a transfer with the same transfer id is already stored (an id-generation fault,
+     * @throws RuntimeException a transfer with the same transfer id is already stored (an id-generation fault,
      *         not D25, so never a {@link DuplicateRequestIdException}); the stored transfer stays unchanged
      */
     void save(Transfer transfer);

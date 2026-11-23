@@ -21,7 +21,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Configuration(proxyBeanMethods = false)
 public class TransferConfiguration {
 
-    /** The bank's time zone (spec glossary "Day"); acceptance tests replace this bean with a @Primary TestClock. */
+    /** Attempts per transfer before the last optimistic-locking failure or D25 duplicate request id propagates. */
+    private static final int MAX_ATTEMPTS = 3;
+
+    /** The bank's time zone (spec glossary "Day", D6). */
     @Bean
     Clock clock() {
         return Clock.system(BusinessDay.BANK_ZONE);
@@ -37,12 +40,10 @@ public class TransferConfiguration {
         return new UuidTransferIdGenerator();
     }
 
-    /** Attempts per transfer when a concurrent transfer changed an account it read (T8). */
-    private static final int MAX_ATTEMPTS = 3;
-
     /**
      * The only TransferFundsUseCase bean: the plain service wrapped in a transaction (D23), retried outside the
-     * transaction on an optimistic-locking failure, so each attempt is a new transaction (T8).
+     * transaction on an optimistic-locking failure (no lost update, R5) or a D25 duplicate request id, so each
+     * attempt is a new transaction.
      */
     @Bean
     TransferFundsUseCase transferFundsUseCase(AccountRepository accounts, TransferRepository transfers,
