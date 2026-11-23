@@ -155,7 +155,7 @@ item (C), not a test.
 
 ```mermaid
 flowchart LR
-    client([HTTP client])
+    client(["HTTP client"])
 
     subgraph web["adapter/in/web"]
         ctrl["TransferController<br/>implements generated TransfersApi"]
@@ -186,14 +186,14 @@ flowchart LR
 
     client --> ctrl
     ctrl --> pin
-    pin -. implemented by .-> svc
+    pin -.->|"implemented by"| svc
     svc --> d
     svc --> pout
-    jpa -. implements .-> pout
-    sys -. implements .-> pout
-    wiring -. creates beans .-> svc
-    wiring -. imports .-> jpa
-    wiring -. creates beans .-> sys
+    jpa -.->|"implements"| pout
+    sys -.->|"implements"| pout
+    wiring -.->|"creates beans"| svc
+    wiring -.->|"imports"| jpa
+    wiring -.->|"creates beans"| sys
 ```
 
 `config` is the only place that knows every part: it wraps the plain service in
@@ -231,20 +231,20 @@ rules are enforced by the domain so they are reported with their exact reason te
 
 ```mermaid
 flowchart TD
-    spec["Spec agreed<br/>doc/spec/&lt;feature&gt;.md"] --> contract["Contract<br/>fund-transfer-api.yaml"]
+    spec["Spec agreed<br/>doc/spec/{feature}.md"] --> contract["Contract<br/>fund-transfer-api.yaml"]
     contract --> gen["./mvnw compile<br/>generate TransfersApi + DTOs"]
     gen --> at["/atdd: write acceptance test(s)"]
     at --> red{"Red for the<br/>right reason?"}
-    red -- "wrong reason" --> fixtest["fix test code only"] --> red
-    red -- "green on arrival" --> canaryA["canary: change one expected value,<br/>see it fail, restore"] --> next
-    red -- yes --> tdd["/tdd: test list"]
+    red -->|"wrong reason"| fixtest["fix test code only"] --> red
+    red -->|"green on arrival"| canaryA["canary: change one expected value,<br/>see it fail, restore"] --> next
+    red -->|"yes"| tdd["/tdd: test list"]
     subgraph inner["Inner loop - one unit test at a time"]
         u1["RED: one failing unit test"] --> u2["GREEN: minimum code"] --> u3["REFACTOR<br/>./mvnw test green"] --> u1
     end
     tdd --> u1
     u3 --> check{"Acceptance test?"}
-    check -- "moved inward" --> tdd
-    check -- green --> next["next example / rule"]
+    check -->|"moved inward"| tdd
+    check -->|"green"| next["next example / rule"]
     next --> at
 ```
 
