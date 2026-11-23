@@ -1,0 +1,489 @@
+# Fund Transfer Service
+
+## 1. What this is
+
+A tutorial and test project. It shows, on one banking use case (transfer funds between two accounts of the
+same bank), how to work with Claude Code using:
+
+- **API-first** design: an OpenAPI contract is written before any code, and the web interfaces and DTOs are
+  generated from it;
+- **ATDD + TDD**: acceptance tests derived from an agreed spec drive the work (outer loop), unit tests written
+  one at a time drive the code (inner loop);
+- **Hexagonal architecture** (ports and adapters), enforced by ArchUnit tests.
+
+It is **not production software**. Following the process matters more here than delivering features
+(see [CLAUDE.md](CLAUDE.md)). There is one feature, `transfer-funds`, and one endpoint, `POST /transfers`.
+
+## 2. Tech stack
+
+Versions are taken from [pom.xml](pom.xml) and [.mvn/wrapper/maven-wrapper.properties](.mvn/wrapper/maven-wrapper.properties).
+
+| Item | Version / note |
+|------|----------------|
+| Java | 25 (`java.version`) |
+| Spring Boot (parent) | 4.1.2 |
+| Starters | `spring-boot-starter-webmvc`, `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`, `spring-boot-h2console` |
+| Database | H2, in-memory, `runtime` scope (version managed by the Boot parent) |
+| Test starters | `spring-boot-starter-webmvc-test`, `spring-boot-starter-data-jpa-test`, `spring-boot-starter-validation-test` (JUnit 5, AssertJ, Mockito come through these) |
+| ArchUnit | `archunit-junit5` 1.5.1 |
+| OpenAPI generator | `openapi-generator-maven-plugin` 7.24.0, generator `spring`, `interfaceOnly`, model suffix `Dto` |
+| Acceptance tests | `maven-failsafe-plugin` (version from the Boot parent), runs `*IT` classes in `verify` |
+| Maven | 3.10.0 through the Maven wrapper 3.3.4 — always use `./mvnw` |
+| Lombok | not used |
+
+## 3. Quick start
+
+### Prerequisites
+- JDK 25 on the `PATH`. Check with `java -version`.
+- No Maven install needed: the wrapper downloads Maven 3.10.0.
+- Commands below are for Git Bash (the shell this project is developed in). In `cmd`/PowerShell use `mvnw.cmd`.
+
+### Build and test
+
+```bash
+./mvnw compile        # regenerates TransfersApi and the *Dto classes from the contract, then compiles
+./mvnw test           # unit tests only (Surefire): domain, application, adapters, ArchUnit
+./mvnw verify         # unit tests + all *IT classes (Failsafe): acceptance, contract and race tests
+
+./mvnw test -Dtest=MoneyTest                                  # a single unit test class
+./mvnw verify -Dit.test=TransferFundsAcceptanceIT             # a single IT class (unit tests run first)
+./mvnw verify "-Dit.test=TransferFundsAcceptanceIT#r7_e1_accepted_transfer_returns_full_outcome"   # one IT method
+```
+
+`-Dit.test=TransferFundsAcceptanceIT` is the form `/tdd` uses. Generated sources go to
+`target/generated-sources`; they are never edited and never committed.
+
+### Run the app
+
+```bash
+./mvnw spring-boot:run      # listens on http://localhost:8080
+```
+
+The contract example `R7-E1` (request `R7-E1-Request` in
+[fund-transfer-api.yaml](src/main/resources/openapi/fund-transfer-api.yaml)):
+
+```bash
+curl -i -X POST http://localhost:8080/transfers \
+  -H "Content-Type: application/json" \
+  -d '{"requestId":"REQ-0061","sourceAccountId":"ACC-1001","destinationAccountId":"ACC-2001","amount":"1234.56","currency":"INR"}'
+```
+
+**What the app needs for this to succeed:** the accounts `ACC-1001` and `ACC-2001` must exist, be active, use
+INR, and `ACC-1001` must have enough balance and daily limit (the spec's reference data). **When the app runs
+on its own, the database is empty**: there is no seed data (no `data.sql`, no startup loader), no endpoint to
+create accounts, and the H2 console is not enabled (`/h2-console` answers 404). H2 is in-memory, so everything
+is lost on restart. Run as above, the request therefore returns:
+
+```
+HTTP/1.1 422
+Content-Type: application/problem+json
+
+{"type":"https://example.com/problems/source-account-not-found","title":"Source account not found","status":422,
+ "detail":"the source account does not exist","code":"SOURCE_ACCOUNT_NOT_FOUND","instance":"/transfers"}
+```
+
+The reference accounts exist only inside the acceptance tests, seeded by
+[AccountsDriver](src/test/java/com/example/fundtransfer/acceptance/support/AccountsDriver.java) through the
+`AccountRepository` port. To see a `201`, run the acceptance test for `R7-E1` (command above). Contract-level
+examples that need no data, such as `invalid-currency` (`"currency":"EUR"`), do work against the running app
+and return `400 INVALID_REQUEST` with `invalidParams` naming `currency`.
+
+## 4. Architecture
+
+### Packages (base `com.example.fundtransfer`)
+
+```
+src/main/java/com/example/fundtransfer/
+├── FundTransferApplication.java
+├── domain/                     Account, Money, Transfer, TransferAmount, BusinessDay, ... and domain exceptions
+├── application/
+│   ├── port/in/                TransferFundsUseCase, TransferFundsCommand, TransferResult   (driving port)
+│   ├── port/out/               AccountRepository, TransferRepository, TimeSource, TransferIdGenerator,
+│   │                           DuplicateRequestIdException                                   (driven ports)
+│   └── service/                TransferFundsService
+├── adapter/
+│   ├── in/web/                 TransferController (implements generated TransfersApi), ProblemTypes,
+│   │                           ContractViolationHandler, TransferRejectionHandler, UnexpectedErrorHandler
+│   ├── in/web/generated/       generated into target/generated-sources (api/TransfersApi, model/*Dto) - never edit
+│   ├── out/persistence/        *JpaEntity, SpringData*Repository, Account/TransferPersistenceAdapter
+│   └── out/system/             ClockTimeSource, UuidTransferIdGenerator
+└── config/                     TransferConfiguration, PersistenceConfiguration,
+                                TransactionalTransferFundsUseCase, RetryingTransferFundsUseCase
+
+src/test/java/com/example/fundtransfer/
+├── acceptance/                 TransferFundsAcceptanceIT, TransferApiContractIT
+│   └── support/                AcceptanceTestBase, drivers, TestClock, FaultInjectingTransferRepository, ...
+├── architecture/               HexagonalArchitectureTest (ArchUnit)
+├── domain/                     plain JUnit tests
+├── application/port/out/       *RepositoryContract, InMemory*Repository fakes and their tests
+├── application/service/        TransferFundsServiceTest (uses the fakes)
+├── adapter/in/web/             TransferControllerTest (MVC slice)
+├── adapter/out/persistence/    *PersistenceAdapterTest (inherit the port contracts, run against H2)
+├── adapter/out/system/         ClockTimeSourceTest, UuidTransferIdGeneratorTest
+├── config/                     decorator tests, ConcurrentTransfersIT, ConcurrentIdenticalRequestsIT
+└── support/                    DatabaseCleaner
+```
+
+### Dependency rules
+From [CLAUDE.md](CLAUDE.md#architecture-hexagonal---base-package-comexamplefundtransfer):
+- `domain` depends on nothing outside the JDK (no Spring, `jakarta.*` or JPA).
+- `application` depends only on `domain`; no Spring annotations. Beans are created in `config`.
+- Adapters depend on `application` and `domain`, never on each other.
+- Generated DTOs never leave `adapter/in/web`; JPA entities never leave `adapter/out/persistence`.
+- Domain objects are not JPA entities; the persistence adapter maps between them.
+
+### How ArchUnit enforces them
+[HexagonalArchitectureTest](src/test/java/com/example/fundtransfer/architecture/HexagonalArchitectureTest.java)
+analyses the production classes and runs as a normal unit test in `./mvnw test`, so a broken rule breaks the
+build. Its rules:
+
+| Rule | Checks |
+|------|--------|
+| `domain_depends_only_on_jdk` | `domain..` only uses `java..` and `domain..` |
+| `application_depends_only_on_domain_and_jdk` | `application..` only uses `java..`, `domain..`, `application..` |
+| `adapters_do_not_depend_on_each_other` | slices `adapter.(*).(*)..` do not depend on each other |
+| `generated_api_only_used_by_web_adapter` | `..adapter.in.web.generated..` is only accessed from `..adapter.in.web..` |
+| `jpa_entities_only_in_persistence_adapter` | `@jakarta.persistence.Entity` classes live in `..adapter.out.persistence..` |
+| `no_cycles_between_top_level_packages` | no cycles between top-level packages |
+
+Because `domain` and `application` may only use `java..` (plus inner packages), Spring, Jakarta and JPA
+are blocked there directly. What ArchUnit does not check: it checks where JPA entities live, not that the
+adapter never hands them out; and whether a concept sits in the layer that owns it is a `/review` checklist
+item (C), not a test.
+
+### The hexagon
+
+```mermaid
+flowchart LR
+    client([HTTP client])
+
+    subgraph web["adapter/in/web"]
+        ctrl["TransferController<br/>implements generated TransfersApi"]
+        adv["ContractViolationHandler / TransferRejectionHandler<br/>UnexpectedErrorHandler (Problem Details)"]
+    end
+
+    subgraph app["application"]
+        pin[["port/in<br/>TransferFundsUseCase"]]
+        svc["service<br/>TransferFundsService"]
+        pout[["port/out<br/>AccountRepository, TransferRepository,<br/>TimeSource, TransferIdGenerator"]]
+    end
+
+    subgraph dom["domain"]
+        d["Account, Money, Transfer,<br/>TransferAmount, BusinessDay,<br/>domain exceptions"]
+    end
+
+    subgraph persistence["adapter/out/persistence"]
+        jpa["Account/TransferPersistenceAdapter<br/>JPA entities + Spring Data -> H2"]
+    end
+
+    subgraph system["adapter/out/system"]
+        sys["ClockTimeSource (java.time.Clock)<br/>UuidTransferIdGenerator"]
+    end
+
+    subgraph cfg["config (composition root)"]
+        wiring["TransferConfiguration, PersistenceConfiguration<br/>Retrying -> Transactional -> TransferFundsService"]
+    end
+
+    client --> ctrl
+    ctrl --> pin
+    pin -. implemented by .-> svc
+    svc --> d
+    svc --> pout
+    jpa -. implements .-> pout
+    sys -. implements .-> pout
+    wiring -. creates beans .-> svc
+    wiring -. imports .-> jpa
+    wiring -. creates beans .-> sys
+```
+
+`config` is the only place that knows every part: it wraps the plain service in
+`TransactionalTransferFundsUseCase` (transaction boundary) and `RetryingTransferFundsUseCase` (retry on an
+optimistic-locking failure or a duplicate request id), and exposes that as the single `TransferFundsUseCase` bean.
+
+## 5. Development process
+
+### Order of work (API-first)
+
+1. **Spec** — example mapping produces `doc/spec/<feature>.md`: rules (R1, R2, ...), examples (R1-E1, ...),
+   rejection reasons, decisions (D1, ...), open questions. Humans agree it (`Status: Agreed`).
+2. **Contract** — `src/main/resources/openapi/fund-transfer-api.yaml`, with design decisions (A1, ...), a
+   mapping table (reason → HTTP status → `code`) and named examples whose keys are spec example IDs.
+3. **Generate** — `./mvnw compile` generates `TransfersApi` and the `*Dto` classes.
+4. **Acceptance tests** — red for the right reason.
+5. **TDD** — unit tests one at a time until the acceptance test is green.
+
+The contract checks **shape only** (required fields, types, patterns, enums of supported values). Business
+rules are enforced by the domain so they are reported with their exact reason text
+([api-spec.md](.claude/commands/api-spec.md)). Errors use RFC 9457 Problem Details (`application/problem+json`).
+
+### Outer loop (ATDD) and inner loop (TDD)
+
+- **Acceptance tests** (`src/test/java/com/example/fundtransfer/acceptance/`) call the real app over HTTP
+  (`@SpringBootTest(webEnvironment = RANDOM_PORT)`, H2), assert on raw JSON (never on generated DTOs), and take
+  expected values from the spec and contract, never from the code. Each method references its example ID, e.g.
+  `@DisplayName("R7-E1: ...")`. Before each test `AcceptanceTestBase` empties the database (`DatabaseCleaner`)
+  and resets `TestClock` (the `@Primary` `java.time.Clock`) to the spec's current time.
+- **Unit tests**, strictly one at a time: write one failing test → run it and show the failure → minimum code →
+  run tests → refactor. Domain tests are plain JUnit; service tests use in-memory fakes; the persistence
+  adapter uses a JPA slice on H2; the web adapter a Spring MVC slice.
+- An acceptance test turns green only when all its inner-loop work is done. A test must fail for the right
+  reason (missing behaviour), not because of a typo.
+
+```mermaid
+flowchart TD
+    spec["Spec agreed<br/>doc/spec/&lt;feature&gt;.md"] --> contract["Contract<br/>fund-transfer-api.yaml"]
+    contract --> gen["./mvnw compile<br/>generate TransfersApi + DTOs"]
+    gen --> at["/atdd: write acceptance test(s)"]
+    at --> red{"Red for the<br/>right reason?"}
+    red -- "wrong reason" --> fixtest["fix test code only"] --> red
+    red -- "green on arrival" --> canaryA["canary: change one expected value,<br/>see it fail, restore"] --> next
+    red -- yes --> tdd["/tdd: test list"]
+    subgraph inner["Inner loop - one unit test at a time"]
+        u1["RED: one failing unit test"] --> u2["GREEN: minimum code"] --> u3["REFACTOR<br/>./mvnw test green"] --> u1
+    end
+    tdd --> u1
+    u3 --> check{"Acceptance test?"}
+    check -- "moved inward" --> tdd
+    check -- green --> next["next example / rule"]
+    next --> at
+```
+
+### Canaries (green on arrival)
+
+A test that has never failed proves nothing. When a test passes immediately:
+- in `/atdd` (test code only): temporarily change **one expected value**, run it, show the failure, restore
+  ([atdd.md](.claude/commands/atdd.md));
+- in `/tdd`: temporarily **break the production code** the test guards (remove or reorder a check), show the
+  failure, restore byte-for-byte. If the canary survives, the test does not prove what its name claims; stop
+  and report ([tdd.md](.claude/commands/tdd.md)).
+
+### Port contract tests and fakes
+
+Each driven port has an abstract contract test in `application/port/out` (`AccountRepositoryContract`,
+`TransferRepositoryContract`). Two classes inherit it:
+- `InMemory*RepositoryTest` — runs the contract against the in-memory fake used by `TransferFundsServiceTest`;
+- `*PersistenceAdapterTest` — runs the same contract against the JPA adapter on H2, **without** a test
+  transaction, so every call commits and reads really hit H2.
+
+So the fake and the real adapter are held to the same behaviour, and service tests can use the fake instead
+of Mockito.
+
+## 6. Claude Code commands
+
+The commands are in [.claude/commands/](.claude/commands/). Type them in Claude Code as `/<name> <arguments>`.
+Everything after the command name is passed as `$ARGUMENTS`; the command file decides how it is read.
+Commands that "wait" end their reply and do nothing until you answer.
+
+### `/example-map` — write a feature spec
+
+File: [example-map.md](.claude/commands/example-map.md). Tools: Read, Glob, Grep, Write.
+
+- **Arguments:** `<feature-slug> <one-line description of the story>`. The first word is the slug, the rest is
+  the description.
+- **Role:** Claude facilitates, you are the product owner. Everything Claude suggests is labelled "Proposed";
+  only what you confirm goes into the spec. Business language only (no HTTP, JSON, classes).
+- **Phases** — every reply ends with a question and waits:
+  1. Story (As a / I want / So that) and scope → you confirm or correct.
+  2. Rules R1..Rn → you accept, edit, remove or add (more than 8 rules → Claude suggests a split).
+  3. Reference data (accounts, limits, clock) → you confirm.
+  4. Examples per rule (`ID | Given | When | Then`) → you confirm, one rule (or two small ones) per reply.
+  5. Open questions (you answer → Decision Dn, or keep open), consistency check, verdict READY / NOT READY.
+  6. Shows the complete file → **writes only after you reply exactly `write`**.
+- **Writes:** exactly one file, `doc/spec/<feature-slug>.md`, with `Status: Draft`. It becomes `Agreed` only
+  when the product owner says so. Never code, tests or the contract.
+
+```text
+/example-map transfer-funds A customer moves money between two of the bank's accounts
+```
+
+### `/api-spec` — write the OpenAPI contract
+
+File: [api-spec.md](.claude/commands/api-spec.md). Tools: Read, Glob, Grep, Write, Edit.
+
+- **Arguments:** `<feature-slug>` → reads `doc/spec/<slug>.md`.
+- **Stops immediately** if the spec's Status is not `Agreed` or it has open questions.
+- **Phases:**
+  1. Summary: rules, examples, rejection reasons, what the spec defers to the contract → you confirm.
+  2. Design decisions table (A1..An) and the reason → status → `code` mapping; no YAML yet → you accept or
+     change each decision.
+  3. Shows the complete YAML → **writes only after you reply exactly `write`**. Then reports counts and spec
+     examples without a contract example, and stops.
+- **Writes:** only `src/main/resources/openapi/fund-transfer-api.yaml` (OpenAPI 3.0.3). Never Java code, tests,
+  `pom.xml` or the spec, and it does not run code generation.
+
+```text
+/api-spec transfer-funds
+```
+
+### `/atdd` — acceptance tests first (outer loop)
+
+File: [atdd.md](.claude/commands/atdd.md). Tools: Read, Glob, Grep, Write, Edit, Bash.
+
+- **Arguments:** `<feature-slug> <selection>`. The selection, as defined in the file:
+  - one example ID: `R7-E1`
+  - a rule ID, meaning all its examples: `R1`
+  - a list of examples: `R2-E3,R2-E5`
+  - `contract`: the contract-level examples (example keys without a spec ID, e.g. `invalid-currency`,
+    `malformed-json`, `internal-error`).
+- **Stops** if the spec is not `Agreed` or a selected example does not exist.
+- **Phases:**
+  1. Analyse: request, expected status/`code`/`detail`, clock and Given steps, balance checks per example;
+     which harness pieces exist; whether Failsafe is configured → you confirm.
+  2. Plan: files to create/change, public methods of missing harness pieces, the production ports/types the
+     tests will ask for; exact XML if `pom.xml` must change (needs your approval) → **you reply `go`**.
+  3. Write tests, run them, classify each as RIGHT REASON / WRONG REASON (fixed in test code and re-run) /
+     GREEN ON ARRIVAL (canary). Stops when every selected test is red for the right reason.
+- **Writes:** acceptance tests and test support code only. Never production code, the spec or the contract;
+  never `@Disabled`. The final report lists the production types/beans the failures ask for — the input for
+  `/tdd`.
+
+```text
+/atdd transfer-funds R7-E1
+/atdd transfer-funds R1
+/atdd transfer-funds R2-E3,R2-E5
+/atdd transfer-funds contract
+```
+
+### `/tdd` — inner loop (red → green → refactor)
+
+File: [tdd.md](.claude/commands/tdd.md). Tools: Read, Glob, Grep, Write, Edit, Bash.
+
+- **Arguments:** one acceptance example ID, e.g. `R7-E1` (inserted as "Target acceptance example").
+  There is no other built-in mode. Anything else you type is free-text context that Claude reads as the target,
+  for example backlog items: `/tdd transfer-funds T1 T7 T10` was used here to work on backlog items T1, T7 and
+  T10 (commit `91228ea`). Claude interprets such text; the command file gives it no special meaning.
+- **Phases:**
+  1. Diagnose and plan: runs `./mvnw verify -Dit.test=TransferFundsAcceptanceIT` (narrowed if possible), reports
+     the current failure and the layer it points to, proposes a test list for **this failure only**
+     → **you reply `go`** (you may edit the list first).
+  2. Cycles, one per list item, each logged as RED / GREEN / REFACTOR / suggested COMMIT message with real
+     command output. Stops and asks if an item needs something outside the list.
+  3. Re-runs the acceptance test and reports **MOVED INWARD** (new failure, next `/tdd` input) or **GREEN**, then
+     stops.
+- **Rules worth knowing:** one failing unit test at a time; minimum code; types with no logic may be created
+  without a test when a compile error demands them; `./mvnw test` green after every cycle; green-on-arrival
+  tests get a production-code canary; may remove `allowEmptyShould(true)` from ArchUnit rules (pre-approved).
+- **Writes:** production code and unit tests. Never acceptance tests, test drivers, the spec or the contract.
+  New dependencies need your approval. It does not commit (it only suggests messages).
+
+```text
+/tdd R7-E1
+/tdd R6-E2
+/tdd transfer-funds T1 T7 T10      # free-text context, not a built-in mode
+```
+
+### `/review` — read-only code review
+
+File: [review.md](.claude/commands/review.md). Tools: Read, Glob, Grep, Bash.
+
+- **Arguments:** `[base branch or commit]`, default `main`. Claude reviews
+  `git diff <base>...HEAD` plus uncommitted changes (with `--ignore-cr-at-eol`, so line-ending-only changes are
+  not findings). If the argument is `all`, there is no diff: every tracked file is reviewed (skipping the Maven
+  wrapper and `target/`).
+- **No stop points:** it runs in one pass. It reads CLAUDE.md, the specs, the contract and the backlog, goes
+  through checklist A–G (spec, contract, architecture, TDD, conventions, security/privacy, build health), runs
+  `./mvnw verify` once, and reports: verdict (`APPROVE` / `APPROVE WITH COMMENTS` / `CHANGES REQUESTED`),
+  summary, findings table (BLOCKER/MAJOR/MINOR/NIT with file:line and source), backlog impact, what is good.
+- **Writes:** nothing. It does not create, modify or delete files, does not commit and does not fix findings.
+  Proposed backlog rows are only shown.
+
+```text
+/review                 # branch against main (same as /review main)
+/review main            # everything since the branch left main, plus uncommitted changes
+/review c2ce319         # everything after commit c2ce319 up to HEAD, plus uncommitted changes
+/review HEAD~1          # only the last commit, plus uncommitted changes
+/review all             # the whole project, no diff
+```
+
+**Commit ranges:** the command only takes a base; it always compares `<base>...HEAD`. To review a range
+`A..B`, check out `B` (or a branch at `B`) and run `/review A`. Passing `A..B` as the argument is not supported
+by the command file.
+
+**Focus points:** the command file has no focus parameter, but `$ARGUMENTS` is free text, so you can add focus
+points after the base; Claude reads them as extra context. Put the base first so it stays recognisable:
+
+```text
+/review main focus on the retry decorator and D25 duplicate request ids
+/review all pay extra attention to checklist F (privacy in logs and error details)
+```
+
+## 7. A typical feature from idea to PR
+
+The developer runs the commands, answers at each stop and commits; Claude never commits.
+
+| Step | You type | Claude stops with | You reply |
+|------|----------|-------------------|-----------|
+| 1 | `/example-map <slug> <one-line story>` | Story and scope | confirm or correct |
+| | | Rules R1..Rn | accept / edit / add / remove |
+| | | Reference data | confirm |
+| | | Examples, rule by rule | confirm each |
+| | | Open questions + consistency check + verdict | answer questions until READY |
+| | | Complete spec file | `write` |
+| 2 | *(product owner)* | — | sets `Status: Agreed` in the spec; developer commits |
+| 3 | `/api-spec <slug>` | Summary | confirm |
+| | | Design decisions A1..An + mapping table | accept / change each |
+| | | Complete YAML | `write` |
+| 4 | `./mvnw compile` | — | generated interfaces/DTOs exist; commit the contract |
+| 5 | `/atdd <slug> R1` | Analysis | confirm |
+| | | Plan (files, harness, ports) | `go` (approve any `pom.xml` change explicitly) |
+| | | Tests red for the right reason + list of missing production types | commit the tests |
+| 6 | `/tdd R1-E1` | Current failure + test list | `go` (edit the list if needed) |
+| | | MOVED INWARD (new failure) | `/tdd R1-E1` again |
+| | | GREEN | commit (using the suggested messages) |
+| 7 | repeat 5–6 for each rule, and `/atdd <slug> contract` for contract-level examples | | |
+| 8 | `/review main` | Verdict + findings | fix findings in new `/tdd` runs or tasks, re-run `/review main` |
+| 9 | *(developer)* | — | `./mvnw verify` green, update `doc/backlog.md`, push and open the PR (no command for this in the repo) |
+
+Note: `/tdd` Phase 1 names `TransferFundsAcceptanceIT` as the command to run; for another feature, Claude has to
+use that feature's `<Feature>AcceptanceIT` class instead.
+
+## 8. Project documents
+
+| Document | Purpose |
+|----------|---------|
+| [CLAUDE.md](CLAUDE.md) | Project rules for Claude Code and humans: tech stack, commands, package layout, dependency rules, API-first rules, ATDD/TDD workflow, coding conventions, and the boundaries where Claude must ask first (dependencies, specs, contract, test expectations, commits). Loaded automatically by Claude Code. |
+| [doc/spec/transfer-funds.md](doc/spec/transfer-funds.md) | The agreed spec (Status: Agreed) from example mapping: story, scope, glossary, reference data, rules R1–R8 with examples, rejection reasons (exact texts), decisions, open questions. Edited by humans only. |
+| [doc/backlog.md](doc/backlog.md) | Technical backlog of known gaps (`T<n>`), each naming the test that should drive it. An item is removed only when a test covers it. Currently open: T13 (unexplained flaky build failure), T15 (framework 415/405 responses are not Problem Details). |
+| [src/main/resources/openapi/fund-transfer-api.yaml](src/main/resources/openapi/fund-transfer-api.yaml) | The API contract and single source of truth for the API: design decisions A1–A18 and the rejection mapping in `info.description`, schemas, and named examples keyed by spec example IDs (plus contract-level `invalid-currency`, `malformed-json`, `internal-error`). Changes need approval. |
+| [.claude/commands/](.claude/commands/) | The five Claude Code commands described in section 6. |
+
+The spec's rules:
+
+| Rule | Summary |
+|------|---------|
+| R1 | Amount greater than zero, at most 2 decimal places |
+| R2 | Source and destination both exist and are active |
+| R3 | Source and destination are different accounts |
+| R4 | Request currency equals the currency of both accounts |
+| R5 | No overdraft |
+| R6 | Daily transfer limit of the source account per calendar day |
+| R7 | An accepted transfer debits and credits exactly the amount; a rejected one changes no balance |
+| R8 | Every request has a request identifier; resubmissions execute at most once and get the original outcome |
+
+## 9. Lessons learned
+
+Each line links to the [CLAUDE.md](CLAUDE.md) rule it comes from. `T<n>` are backlog items that have since been
+closed; they appear in the git commit messages, not in the current `doc/backlog.md`.
+
+- Write no production code without a failing test that requires it, and make it fail for the right reason —
+  [Development workflow](CLAUDE.md#development-workflow-atdd--tdd).
+- Error formats are contract-first: a new error case or a new problem field starts as a contract change with a
+  named example — [API-first rules](CLAUDE.md#api-first-rules).
+- Never change the contract silently to make code easier; propose and wait —
+  [API-first rules](CLAUDE.md#api-first-rules).
+- The acceptance driver uses `SimpleClientHttpRequestFactory`: through `JdkClientHttpRequestFactory` some POSTs
+  sent headers without a body and timed out with 408 (backlog T12) —
+  [Development workflow](CLAUDE.md#development-workflow-atdd--tdd).
+- Port contract tests run without a test transaction so every call really commits to H2; otherwise the fake
+  and the JPA adapter can drift apart unnoticed (T11) —
+  [Development workflow](CLAUDE.md#development-workflow-atdd--tdd).
+- Inject time through an out port, never `Instant.now()` — this is also where `executedAt` gets its
+  second precision (T1) — [Coding conventions](CLAUDE.md#coding-conventions).
+- Domain exceptions are unchecked so they cross ports and the `TransactionCallback` unwrapped and roll the
+  transaction back — [Coding conventions](CLAUDE.md#coding-conventions).
+- Every `@RestControllerAdvice` has an explicit `@Order`; the catch-all rethrows `ErrorResponse` so framework 4xx
+  keep their status (T10) — [Coding conventions](CLAUDE.md#coding-conventions).
+- JPA entities with an assigned id implement `Persistable`, so a save inserts and a duplicate id fails instead
+  of silently merging (T14) — [Coding conventions](CLAUDE.md#coding-conventions).
+- Never `@Disabled` or delete a test, and never change a test's expectation, to get green —
+  [Boundaries](CLAUDE.md#boundaries---ask-before-doing-any-of-these).
