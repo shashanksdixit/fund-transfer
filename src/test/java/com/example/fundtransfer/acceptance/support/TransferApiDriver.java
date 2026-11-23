@@ -1,11 +1,10 @@
 package com.example.fundtransfer.acceptance.support;
 
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.test.web.servlet.client.ExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
@@ -47,14 +46,14 @@ public class TransferApiDriver {
 
     /**
      * Created lazily: the random port is only known once the server has started.
-     * HTTP/1.1 explicitly (T12): the JDK HttpClient defaults to HTTP/2 and would send an h2c upgrade
-     * ({@code Upgrade: h2c}) on every POST, which this server does not support.
+     * {@link SimpleClientHttpRequestFactory} (HttpURLConnection, HTTP/1.1) on purpose (T12): through
+     * {@code JdkClientHttpRequestFactory} about 1 POST in 400 sent its headers but never its body,
+     * so the server waited 60 s and answered 408. Raw java.net.http and HttpURLConnection never stalled.
      */
     private RestTestClient client() {
         if (client == null) {
             String port = environment.getRequiredProperty("local.server.port");
-            HttpClient httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
-            client = RestTestClient.bindToServer(new JdkClientHttpRequestFactory(httpClient))
+            client = RestTestClient.bindToServer(new SimpleClientHttpRequestFactory())
                     .baseUrl("http://localhost:" + port)
                     .build();
         }
