@@ -1,0 +1,122 @@
+# Spectral ruleset for src/main/resources/openapi/fund-transfer-api.yaml
+# Run: npx -y @stoplight/spectral-cli@6.17.1 lint src/main/resources/openapi/fund-transfer-api.yaml --ruleset .spectral.yaml
+extends:
+  - [spectral:oas, recommended]
+  - https://unpkg.com/@stoplight/spectral-owasp-ruleset@2.0.1/dist/ruleset.mjs
+
+rules:
+  # a) D13: an outcome or rejection never contains a balance.
+  ft-d13-no-balance-in-responses:
+    description: >-
+      D13 - responses never expose a balance: no response schema property name may contain "balance"
+      (case-insensitive), at any nesting depth (refs, arrays, composition included).
+    message: 'D13: response schema property "{{property}}" looks like a balance; outcomes and problems never contain a balance.'
+    severity: error
+    given:
+      - $.paths[*][*].responses[*].content[*].schema..properties
+      - $.components.responses[*].content[*].schema..properties
+    then:
+      field: '@key'
+      function: pattern
+      functionOptions:
+        notMatch: /balance/i
+
+  # b) A16 + A18: errors are RFC 9457 Problem Details.
+  ft-a16-error-is-problem-json:
+    description: >-
+      A16/A18 - every 4xx/5xx response has application/problem+json content whose schema references
+      #/components/schemas/Problem. Responses defined in components.responses are not checked (the rule runs
+      on the unresolved document and only looks at responses declared inline under paths).
+    message: 'A16: {{error}}'
+    severity: error
+    resolved: false
+    given: $.paths[*][*].responses[?(@property.match(/^[45]/))]
+    then:
+      - field: content.application/problem+json.schema.$ref
+        function: truthy
+      - field: content.application/problem+json.schema.$ref
+        function: pattern
+        functionOptions:
+          match: ^#/components/schemas/Problem$
+
+  # c) A16: problem type URIs.
+  ft-a16-problem-type-uri:
+    description: >-
+      A16 - every problem example's "type" is https://example.com/problems/<kebab-code>
+      (lower-case words separated by single hyphens).
+    message: 'A16: problem example "type" must match https://example.com/problems/<kebab-code>: {{error}}'
+    severity: error
+    given:
+      - $.paths[*][*].responses[*].content['application/problem+json'].examples[*].value
+      - $.paths[*][*].responses[*].content['application/problem+json'].example
+    then:
+      - field: type
+        function: truthy
+      - field: type
+        function: pattern
+        functionOptions:
+          match: ^https://example\.com/problems/[a-z0-9]+(-[a-z0-9]+)*$
+
+  # d) Example keys trace to the spec (info.description: "Example keys are spec example IDs ...").
+  ft-example-key-traceable:
+    description: >-
+      Example keys - every key in components.examples is a spec example ID (Rn-Em, e.g. R7-E1) or one of the
+      contract-level examples listed in info.description (invalid-currency, malformed-json, internal-error),
+      followed by -Request, -Outcome or -Problem.
+    message: 'Example key "{{property}}" is neither a spec example ID nor a listed contract-level example.'
+    severity: error
+    given: $.components.examples
+    then:
+      field: '@key'
+      function: pattern
+      functionOptions:
+        match: ^(R[1-9][0-9]*-E[1-9][0-9]*|invalid-currency|malformed-json|internal-error)-(Request|Outcome|Problem)$
+
+# Scoped exceptions. Each names its reason; a backlog override is removed when its backlog item closes.
+overrides:
+  # API4 limits guard untrusted input; these are server-produced response fields.
+  - files:
+      - src/main/resources/openapi/fund-transfer-api.yaml#/components/schemas/TransferOutcome
+      - src/main/resources/openapi/fund-transfer-api.yaml#/components/schemas/Problem
+      - src/main/resources/openapi/fund-transfer-api.yaml#/components/schemas/InvalidParam
+    rules:
+      owasp:api4:2023-string-limit: off
+      owasp:api4:2023-string-restricted: off
+      owasp:api4:2023-integer-limit-legacy: off
+      owasp:api4:2023-array-limit: off
+
+  # Deliberately invalid: demonstrates the REQUEST_ID_REQUIRED rejection (R8-E2).
+  - files:
+      - src/main/resources/openapi/fund-transfer-api.yaml#/components/examples/R8-E2-Request
+    rules:
+      oas3-valid-media-example: off
+
+  # Deliberately invalid: demonstrates INVALID_REQUEST for an unsupported currency.
+  - files:
+      - src/main/resources/openapi/fund-transfer-api.yaml#/components/examples/invalid-currency-Request
+    rules:
+      oas3-valid-media-example: off
+
+  # T16 (doc/backlog.md): no authentication story yet, so no security scheme and no 401/403.
+  # Remove this override when T16 closes.
+  - files:
+      - src/main/resources/openapi/fund-transfer-api.yaml
+    rules:
+      owasp:api2:2023-write-restricted: off
+      owasp:api8:2023-define-error-responses-401: off
+
+  # T17 (doc/backlog.md): rate limiting not decided yet (no 429, no rate-limit headers).
+  # Remove this override when T17 closes.
+  - files:
+      - src/main/resources/openapi/fund-transfer-api.yaml
+    rules:
+      owasp:api4:2023-rate-limit: off
+      owasp:api4:2023-rate-limit-responses-429: off
+
+  # T18 (doc/backlog.md): request id fields are length-capped by their pattern; maxLength comes with the
+  # first /contract-change run. Remove this override when T18 closes.
+  - files:
+      - src/main/resources/openapi/fund-transfer-api.yaml#/components/schemas/AccountId
+      - src/main/resources/openapi/fund-transfer-api.yaml#/components/schemas/RequestId
+    rules:
+      owasp:api4:2023-string-limit: off

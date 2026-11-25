@@ -44,6 +44,7 @@ Dependency rules (enforced by ArchUnit tests):
 - Error formats are contract-first too: a new error case or a change to a problem's fields (e.g. `invalidParams`)
   starts as a contract change with a named example.
 - Never change the contract silently to make code easier; propose the change and wait for approval.
+- After every contract edit, run the Spectral lint (command as in .spectral.yaml); it must report no errors.
 
 ## Development workflow (ATDD + TDD)
 1. **Spec**: each feature has `doc/spec/<feature>.md` produced by example mapping:

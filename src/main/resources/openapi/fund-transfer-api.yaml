@@ -2,6 +2,9 @@ openapi: 3.0.3
 info:
   title: Fund Transfer API
   version: 1.0.0
+  contact:
+    name: Shashank Dixit (fund-transfer tutorial)
+    url: https://github.com/shashanksdixit/fund-transfer
   description: |
     Internal fund transfers between accounts of the same bank.
     Behaviour is specified in `doc/spec/transfer-funds.md` (status: Agreed). This contract validates
@@ -48,6 +51,7 @@ info:
     `malformed-json`, `internal-error`) are contract-level examples, not spec examples.
 servers:
   - url: /
+    x-internal: true
 tags:
   - name: Transfers
     description: Internal fund transfers between accounts of the same bank.
