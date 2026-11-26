@@ -61,7 +61,7 @@ rules:
   ft-example-key-traceable:
     description: >-
       Example keys - every key in components.examples is a spec example ID (Rn-Em, e.g. R7-E1) or one of the
-      contract-level examples listed in info.description (invalid-currency, malformed-json, internal-error),
+      contract-level examples listed in info.description (invalid-currency, malformed-json, internal-error, over-long-amount),
       followed by -Request, -Outcome or -Problem.
     message: 'Example key "{{property}}" is neither a spec example ID nor a listed contract-level example.'
     severity: error
@@ -70,7 +70,7 @@ rules:
       field: '@key'
       function: pattern
       functionOptions:
-        match: ^(R[1-9][0-9]*-E[1-9][0-9]*|invalid-currency|malformed-json|internal-error)-(Request|Outcome|Problem)$
+        match: ^(R[1-9][0-9]*-E[1-9][0-9]*|invalid-currency|malformed-json|internal-error|over-long-amount)-(Request|Outcome|Problem)$
 
 # Scoped exceptions. Each names its reason; a backlog override is removed when its backlog item closes.
 overrides:

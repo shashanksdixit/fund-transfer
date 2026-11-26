@@ -2,6 +2,20 @@
 
 Newest first. Written by /contract-change.
 
+## 1.0.2 - 2026-11-26
+- **Change:** A14 and `Problem.invalidParams` state that each request field is named at most once, even when it
+  breaks several constraints (e.g. pattern and `maxLength`); new contract-level example `over-long-amount-Problem`
+  (41-digit amount named once); `over-long-amount` added to the contract-level example keys (info.description and
+  `ft-example-key-traceable` in `.spectral.yaml`, approved by the developer).
+- **Classification:** PATCH - no schema structure changes, the request side is unchanged, and the set of names in
+  `invalidParams` stays the same (only duplicate entries go away); A14 already tells clients to rely on
+  `invalidParams[].name` only.
+- **oasdiff:** breaking: none from this change (against main: the 2 ERR `request-property-max-length-set` from 1.0.1,
+  already accepted there); changelog against 1.0.1: 1 INFO (`api-version-changed`).
+- **Decision:** as predicted.
+- **Backlog:** T19 addressed; closes when a web slice test in `TransferControllerTest` (over-long `amount` and
+  over-long `requestId` each named once) and a contract acceptance test for `over-long-amount` are green.
+
 ## 1.0.1 - 2026-11-25
 - **Change:** `maxLength` 64 on `RequestId` and `maxLength` 16 on `AccountId` (OWASP API4 string-limit), equal to the
   caps their patterns already enforce; A3 and A5 state the limit.

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Fund Transfer API
-  version: 1.0.1
+  version: 1.0.2
   contact:
     name: Shashank Dixit (fund-transfer tutorial)
     url: https://github.com/shashanksdixit/fund-transfer
@@ -24,7 +24,7 @@ info:
     - **A11** Outcome: `transferId`, `requestId`, `sourceAccountId`, `destinationAccountId`, `amount` (always 2 decimals), `currency`, `status` (`ACCEPTED`), `executedAt`. Never a balance (D13).
     - **A12** `transferId`: UUID (D22).
     - **A13** `executedAt`: RFC 3339 date-time, offset `+05:30` (Asia/Kolkata), second precision (D22).
-    - **A14** Contract violations (malformed JSON, missing field, pattern mismatch, unsupported currency): 400 `INVALID_REQUEST`, detail "the request is invalid", with extension `invalidParams` (`name`, `reason`) when one or more request fields can be named. Malformed JSON (a body that cannot be parsed) is `INVALID_REQUEST` without `invalidParams`, because no request field can be named. Exception: missing `requestId` gives 400 `REQUEST_ID_REQUIRED` with the spec reason. Clients and tests rely on `invalidParams[].name` only, never on `reason`.
+    - **A14** Contract violations (malformed JSON, missing field, pattern mismatch, unsupported currency): 400 `INVALID_REQUEST`, detail "the request is invalid", with extension `invalidParams` (`name`, `reason`) when one or more request fields can be named. Each request field is named at most once, even when it breaks several constraints (e.g. pattern and `maxLength`); its `reason` then describes one of them. Malformed JSON (a body that cannot be parsed) is `INVALID_REQUEST` without `invalidParams`, because no request field can be named. Exception: missing `requestId` gives 400 `REQUEST_ID_REQUIRED` with the spec reason. Clients and tests rely on `invalidParams[].name` only, never on `reason`.
     - **A15** All business rejections: 422, distinguished by `code`.
     - **A16** Errors are RFC 9457 Problem Details: `type` = `https://example.com/problems/<kebab-code>`, `title`, `status`, `detail` (exact spec reason), `instance` (`/transfers`), extension `code`.
     - **A17** Unexpected errors: 500 `INTERNAL_ERROR`, detail "an unexpected error occurred".
@@ -48,7 +48,7 @@ info:
     | an unexpected error occurred *(contract-level, not a spec reason)* | - | 500 | INTERNAL_ERROR |
 
     Example keys are spec example IDs (e.g. `R7-E1`). Keys without an example ID (`invalid-currency`,
-    `malformed-json`, `internal-error`) are contract-level examples, not spec examples.
+    `malformed-json`, `internal-error`, `over-long-amount`) are contract-level examples, not spec examples.
 servers:
   - url: /
     x-internal: true
@@ -138,6 +138,8 @@ paths:
                   $ref: '#/components/examples/invalid-currency-Problem'
                 malformed-json:
                   $ref: '#/components/examples/malformed-json-Problem'
+                over-long-amount:
+                  $ref: '#/components/examples/over-long-amount-Problem'
         '422':
           description: Transfer rejected by a business rule; no balance changes.
           content:
@@ -313,7 +315,7 @@ components:
             - INTERNAL_ERROR
         invalidParams:
           type: array
-          description: Present only when `code` is INVALID_REQUEST and at least one request field can be named; absent for malformed JSON (A14). Clients rely on `name` only.
+          description: Present only when `code` is INVALID_REQUEST and at least one request field can be named; absent for malformed JSON (A14). Each request field appears at most once, even when it breaks several constraints. Clients rely on `name` only.
           items:
             $ref: '#/components/schemas/InvalidParam'
     InvalidParam:
@@ -516,6 +518,18 @@ components:
         detail: the request is invalid
         instance: /transfers
         code: INVALID_REQUEST
+    over-long-amount-Problem:
+      summary: Contract-level example (not a spec example) - amount of 41 digits breaks both its pattern and maxLength; amount is named once (A14)
+      value:
+        type: https://example.com/problems/invalid-request
+        title: Invalid request
+        status: 400
+        detail: the request is invalid
+        instance: /transfers
+        code: INVALID_REQUEST
+        invalidParams:
+          - name: amount
+            reason: size must be between 0 and 40
     R8-E3-Problem:
       summary: R8-E3 - the request identifier has already been used for a different transfer
       value:
