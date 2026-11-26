@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Fund Transfer API
-  version: 1.0.0
+  version: 1.0.1
   contact:
     name: Shashank Dixit (fund-transfer tutorial)
     url: https://github.com/shashanksdixit/fund-transfer
@@ -13,9 +13,9 @@ info:
     ## Design decisions
     - **A1** `POST /transfers`, operationId `transferFunds`, tag `Transfers`; no base path or version in the path.
     - **A2** The request identifier is a required body field `requestId` (business data, echoed in the outcome).
-    - **A3** `requestId`: string, pattern `^[A-Za-z0-9-]{1,64}$`, compared case-sensitively.
+    - **A3** `requestId`: string, pattern `^[A-Za-z0-9-]{1,64}$`, `maxLength` 64 (the pattern's own cap, stated for OWASP API4), compared case-sensitively.
     - **A4** An empty `requestId` (`""`) is treated as missing: 400 `REQUEST_ID_REQUIRED`.
-    - **A5** Account identifiers: pattern `^ACC-[0-9]{4,12}$`, case-sensitive (D18).
+    - **A5** Account identifiers: pattern `^ACC-[0-9]{4,12}$`, `maxLength` 16 (the pattern's own cap, stated for OWASP API4), case-sensitive (D18).
     - **A6** Request fields `requestId`, `sourceAccountId`, `destinationAccountId`, `amount`, `currency`; all required (D26). Unknown fields are ignored.
     - **A7** `amount` is a decimal string, pattern `^-?[0-9]{1,15}(\.[0-9]+)?$`. Zero, negative values and any number of decimals pass the contract so that R1 can reject them (D14). `currency` is a separate field.
     - **A8** `currency`: enum `INR`, `USD` (D20).
@@ -180,6 +180,7 @@ components:
       type: string
       description: Account identifier at this bank, compared exactly as written (D18).
       pattern: '^ACC-[0-9]{4,12}$'
+      maxLength: 16
       example: ACC-1001
     RequestId:
       type: string
@@ -187,6 +188,7 @@ components:
         Customer-supplied identifier, unique across the whole bank (D12), remembered forever for accepted
         transfers (D24). Compared case-sensitively. Missing or empty gives REQUEST_ID_REQUIRED.
       pattern: '^[A-Za-z0-9-]{1,64}$'
+      maxLength: 64
       example: REQ-0061
     Currency:
       type: string

@@ -112,12 +112,3 @@ overrides:
     rules:
       owasp:api4:2023-rate-limit: warn
       owasp:api4:2023-rate-limit-responses-429: warn
-
-  # T18 (doc/backlog.md): request id fields are length-capped by their pattern; maxLength comes with the
-  # first /contract-change run. Remove this override when T18 closes.
-  # warn, not off: known debt stays visible in every lint run.
-  - files:
-      - src/main/resources/openapi/fund-transfer-api.yaml#/components/schemas/AccountId
-      - src/main/resources/openapi/fund-transfer-api.yaml#/components/schemas/RequestId
-    rules:
-      owasp:api4:2023-string-limit: warn
