@@ -84,9 +84,9 @@ oasdiff changelog "$tmp/main.yaml" src/main/resources/openapi/fund-transfer-api.
 ```
 
 Run Spectral on the repository file, not on a copy: the overrides in `.spectral.yaml` match the repository path.
-On this branch (1.0.3) the lint reports 0 errors and 9 warnings (the T16/T17 overrides), and `oasdiff breaking`
-exits 1 with the 2 ERR `request-property-max-length-set` accepted as PATCH in 1.0.1 (see
-[Contract versioning](#contract-versioning)).
+The lint must report 0 errors; its warnings are the open debt items from `.spectral.yaml`. If a branch contains a
+breaking finding that was accepted with a recorded reason, `oasdiff breaking` against main exits 1 until the branch
+is merged; the decision is in [doc/api/changelog.md](doc/api/changelog.md).
 
 ### Run the app
 
@@ -628,8 +628,10 @@ since been closed; they appear in the git commit messages, not in the current `d
   of silently merging (T14) — [Coding conventions](CLAUDE.md#coding-conventions).
 - Never `@Disabled` or delete a test, and never change a test's expectation, to get green —
   [Boundaries](CLAUDE.md#boundaries---ask-before-doing-any-of-these).
-- Prediction is not measurement: 1.0.1 was predicted PATCH, oasdiff rated it ERR (`request-property-max-length-set`),
-  so the developer decided and the reason is in the changelog — [contract-change.md](.claude/commands/contract-change.md).
+- Prediction is not measurement: for 1.0.1, Phase 1 predicted the right oasdiff rule
+  (`request-property-max-length-set`) but the wrong level (WARN instead of ERR), so the command stopped; the PATCH
+  classification was the developer's decision, recorded verbatim in the changelog —
+  [contract-change.md](.claude/commands/contract-change.md).
 - Canary trap: a test built from the real English messages could not tell sort-by-code from sort-by-message, so
   `FieldViolationsTest` uses messages that sort opposite to their codes (T19) —
   [Development workflow](CLAUDE.md#development-workflow-atdd--tdd).
