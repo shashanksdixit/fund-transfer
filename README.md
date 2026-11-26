@@ -37,6 +37,23 @@ Versions are taken from [pom.xml](pom.xml) and [.mvn/wrapper/maven-wrapper.prope
 - JDK 25 on the `PATH`. Check with `java -version`.
 - No Maven install needed: the wrapper downloads Maven 3.10.0.
 - Commands below are for Git Bash (the shell this project is developed in). In `cmd`/PowerShell use `mvnw.cmd`.
+- For contract changes only (see [Contract governance](#contract-governance-spectral)):
+  - **Node.js**, for `npx`. Spectral is not installed: `npx -y` fetches `@stoplight/spectral-cli@6.17.1`, the
+    version pinned in the run line of [.spectral.yaml](.spectral.yaml).
+  - **oasdiff**, as a native binary (no Docker). The repository pins no oasdiff version; `gh release download`
+    without a tag takes the latest release.
+
+    Windows (Git Bash), with the GitHub CLI `gh`; `~/bin` must be on the `PATH` (check with `which oasdiff`):
+
+    ```bash
+    mkdir -p ~/bin && cd ~/bin
+    gh release download -R oasdiff/oasdiff -p '*_windows_amd64.tar.gz' -p checksums.txt
+    sha256sum -c --ignore-missing checksums.txt     # must print "oasdiff_<version>_windows_amd64.tar.gz: OK"
+    tar -xzf oasdiff_*_windows_amd64.tar.gz          # oasdiff.exe and LICENSE
+    oasdiff --version
+    ```
+
+    macOS: `brew install oasdiff`.
 
 ### Build and test
 
@@ -52,6 +69,24 @@ Versions are taken from [pom.xml](pom.xml) and [.mvn/wrapper/maven-wrapper.prope
 
 `-Dit.test=TransferFundsAcceptanceIT` is the form `/tdd` uses. Generated sources go to
 `target/generated-sources`; they are never edited and never committed.
+
+### Check the contract
+
+```bash
+# lint: the run line from .spectral.yaml; must report 0 errors
+npx -y @stoplight/spectral-cli@6.17.1 lint src/main/resources/openapi/fund-transfer-api.yaml --ruleset .spectral.yaml
+
+# diff against the contract on main (temporary copy outside the repository)
+tmp=$(mktemp -d)
+git show main:src/main/resources/openapi/fund-transfer-api.yaml > "$tmp/main.yaml"
+oasdiff breaking "$tmp/main.yaml" src/main/resources/openapi/fund-transfer-api.yaml --fail-on ERR
+oasdiff changelog "$tmp/main.yaml" src/main/resources/openapi/fund-transfer-api.yaml
+```
+
+Run Spectral on the repository file, not on a copy: the overrides in `.spectral.yaml` match the repository path.
+On this branch (1.0.3) the lint reports 0 errors and 9 warnings (the T16/T17 overrides), and `oasdiff breaking`
+exits 1 with the 2 ERR `request-property-max-length-set` accepted as PATCH in 1.0.1 (see
+[Contract versioning](#contract-versioning)).
 
 ### Run the app
 
@@ -216,6 +251,43 @@ The contract checks **shape only** (required fields, types, patterns, enums of s
 rules are enforced by the domain so they are reported with their exact reason text
 ([api-spec.md](.claude/commands/api-spec.md)). Errors use RFC 9457 Problem Details (`application/problem+json`).
 
+### Contract governance (Spectral)
+
+[.spectral.yaml](.spectral.yaml) extends `spectral:oas` (recommended) and the OWASP API Security 2023 ruleset
+(`@stoplight/spectral-owasp-ruleset@2.0.1`), and adds four project rules, all `error`:
+
+| Rule | Decision | Checks |
+|------|----------|--------|
+| `ft-d13-no-balance-in-responses` | D13 | no response schema property name contains `balance`, at any depth |
+| `ft-a16-error-is-problem-json` | A16, A18 | every inline 4xx/5xx response is `application/problem+json` referencing `#/components/schemas/Problem` |
+| `ft-a16-problem-type-uri` | A16 | every problem example's `type` is `https://example.com/problems/<kebab-code>` |
+| `ft-example-key-traceable` | example keys | every `components.examples` key is a spec example ID (`Rn-Em`) or a listed contract-level example, plus `-Request`, `-Outcome` or `-Problem` |
+
+Override policy (`overrides:`, each block names its reason):
+- **Permanent exceptions** are `off` with the reason: OWASP API4 limits on server-produced response schemas
+  (`TransferOutcome`, `Problem`, `InvalidParam`), and the deliberately invalid examples `R8-E2-Request` and
+  `invalid-currency-Request`.
+- **Temporary debt** is `warn` with its backlog item, so it stays visible in every lint run, and the block is
+  removed when the item closes: T16 (no security scheme, no 401/403) and T17 (no rate limiting, no 429). The T18
+  override was removed in 1.0.1.
+
+Every contract edit must lint with 0 errors ([CLAUDE.md](CLAUDE.md#api-first-rules)); a failing rule is fixed in the
+contract, never by weakening the ruleset.
+
+### Contract versioning
+
+`info.version` follows the rules in [contract-change.md](.claude/commands/contract-change.md), judged from a client
+that works today:
+- **MAJOR** — breaking: on the request side a new required field or a tighter constraint that can reject a request
+  that passes now; on the response side a removed or renamed field, a new enum value, a changed type. A versioning
+  decision for a human: `/contract-change` stops.
+- **MINOR** — additive.
+- **PATCH** — documentation, or a constraint no currently working client can notice; the existing constraint that
+  already enforces it must be named (e.g. a pattern that already caps the length).
+
+[doc/api/changelog.md](doc/api/changelog.md) is the contract's history, newest first, one entry per version
+(change, classification, oasdiff result, decision, backlog). Written by `/contract-change`.
+
 ### Outer loop (ATDD) and inner loop (TDD)
 
 - **Acceptance tests** (`src/test/java/com/example/fundtransfer/acceptance/`) call the real app over HTTP
@@ -314,6 +386,58 @@ File: [api-spec.md](.claude/commands/api-spec.md). Tools: Read, Glob, Grep, Writ
 ```text
 /api-spec transfer-funds
 ```
+
+### `/contract-change` — change the published contract
+
+File: [contract-change.md](.claude/commands/contract-change.md). Tools: Read, Glob, Grep, Write, Edit, Bash.
+
+- **Arguments:** `<feature-slug> <description of the change>`. The first word is the slug (spec
+  `doc/spec/<slug>.md`); the rest is free text and may name a backlog item (`T18`), which makes `doc/backlog.md`
+  part of the input.
+- **Role:** Claude is the API designer and proposes; you decide. The contract changes first, generated code
+  follows, tests and production code come later with `/atdd` and `/tdd`.
+- **Phases:**
+  1. Understand and classify (read-only): restatement, conflict check against the spec's D/R and the contract's A
+     decisions (**stops** on a conflict, e.g. a business rule in the schema), spec impact, the exact before/after
+     YAML incl. `info.version`, the prediction (additive or breaking, version bump, generated-code and runtime
+     effect), affected tests with `file:line`, expected Spectral effect. **MAJOR stops here.** Otherwise
+     → **you reply `go`** (you may edit the proposal or approve an exact spec edit).
+  2. Apply and check: baseline (contract at `git merge-base HEAD main`, Spectral before, generated sources
+     before), edit, Spectral with 0 errors, `oasdiff breaking --fail-on ERR` and `oasdiff changelog` against the
+     baseline. **If oasdiff reports breaking where Phase 1 predicted additive or PATCH, it stops** and explains both
+     views → **you reply `accept <classification>: <reason>`** (the reason goes into the changelog verbatim) or
+     `stop`. Then `./mvnw -q compile` and a diff of the generated code, the changelog entry, removal of a backlog
+     override made unnecessary, and the hand-over: affected tests, next `/atdd` / `/tdd` commands (or "none
+     needed" with the reason), the backlog row to remove once its test is green.
+- **Writes:** the contract, `doc/api/changelog.md`, the removal of a backlog override in `.spectral.yaml`, and the
+  spec only for an edit you approved. **Never** tests or production code (a compile error from a new required field
+  is the expected first RED for `/atdd` / `/tdd`), `doc/backlog.md`, a MAJOR decision, a weaker `.spectral.yaml`
+  (no new overrides, lower severities or wider patterns), business rules in the contract, or a commit.
+
+```text
+/contract-change transfer-funds T18 maxLength on AccountId and RequestId
+```
+1.0.1: predicted PATCH (the patterns already cap the length); oasdiff reported 2 ERR
+`request-property-max-length-set`, so it stopped, and the developer replied
+`accept PATCH: the existing patterns already cap the length at the same value ...`. T18 closed later with the
+contract tests in commit `cf1dab2`.
+
+```text
+/contract-change transfer-funds T19 A14: each request field at most once in invalidParams
+```
+1.0.2: PATCH as predicted, new contract-level example `over-long-amount-Problem` (extending
+`ft-example-key-traceable` was approved in Phase 1). The guarantee is new behaviour, so the hand-over leads to
+`/atdd` and `/tdd` (see [section 7](#changing-the-published-contract)).
+
+```text
+/contract-change transfer-funds over-long-amount-Problem example shows the reason the API returns
+```
+1.0.3: documentation only (one example value), PATCH as predicted, generated code unchanged; no follow-up commands.
+
+```text
+/contract-change transfer-funds new required request field channel
+```
+Hypothetical: a new required request field is breaking, so Phase 1 classifies it MAJOR and stops; no file changes.
 
 ### `/atdd` — acceptance tests first (outer loop)
 
@@ -437,15 +561,32 @@ The developer runs the commands, answers at each stop and commits; Claude never 
 Note: `/tdd` Phase 1 names `TransferFundsAcceptanceIT` as the command to run; for another feature, Claude has to
 use that feature's `<Feature>AcceptanceIT` class instead.
 
+### Changing the published contract
+
+Once the contract exists, changes go `/contract-change` → `/atdd` → `/tdd` → `/review`. For T19 (`invalidParams`
+named a field twice when it broke two constraints):
+
+| Step | You type | Result |
+|------|----------|--------|
+| 1 | `/contract-change transfer-funds T19 ...` | 1.0.2: A14 guarantees each request field at most once, example `over-long-amount-Problem`; commit `481ccc8` |
+| 2 | `/atdd transfer-funds contract` | contract acceptance tests in `TransferApiContractIT` (over-long `amount`, `requestId`, `sourceAccountId`), red for the right reason |
+| 3 | `/tdd ...` | `FieldViolationsTest`, `TransferControllerTest` → `FieldViolations` (one entry per field, chosen by constraint code, sorted by field name); acceptance tests green, T18/T19 rows removed from the backlog; commit `cf1dab2` |
+| 4 | `/review main` | verdict + findings |
+
+When the contract change is documentation only (1.0.3, commit `b77d162`), the hand-over says "none needed" and the
+chain ends after step 1.
+
 ## 8. Project documents
 
 | Document | Purpose |
 |----------|---------|
 | [CLAUDE.md](CLAUDE.md) | Project rules for Claude Code and humans: tech stack, commands, package layout, dependency rules, API-first rules, ATDD/TDD workflow, coding conventions, and the boundaries where Claude must ask first (dependencies, specs, contract, test expectations, commits). Loaded automatically by Claude Code. |
 | [doc/spec/transfer-funds.md](doc/spec/transfer-funds.md) | The agreed spec (Status: Agreed) from example mapping: story, scope, glossary, reference data, rules R1–R8 with examples, rejection reasons (exact texts), decisions, open questions. Edited by humans only. |
-| [doc/backlog.md](doc/backlog.md) | Technical backlog of known gaps (`T<n>`), each naming the test that should drive it. An item is removed only when a test covers it. Currently open: T13 (unexplained flaky build failure), T15 (framework 415/405 responses are not Problem Details). |
-| [src/main/resources/openapi/fund-transfer-api.yaml](src/main/resources/openapi/fund-transfer-api.yaml) | The API contract and single source of truth for the API: design decisions A1–A18 and the rejection mapping in `info.description`, schemas, and named examples keyed by spec example IDs (plus contract-level `invalid-currency`, `malformed-json`, `internal-error`). Changes need approval. |
-| [.claude/commands/](.claude/commands/) | The five Claude Code commands described in section 6. |
+| [doc/backlog.md](doc/backlog.md) | Technical backlog of known gaps (`T<n>`), each naming the test that should drive it. An item is removed only when a test covers it. Currently open: T13 (unexplained flaky build failure), T15 (framework 415/405 responses are not Problem Details), T16 (no security scheme, 401/403), T17 (no rate limiting, 429). |
+| [src/main/resources/openapi/fund-transfer-api.yaml](src/main/resources/openapi/fund-transfer-api.yaml) | The API contract (version 1.0.3) and single source of truth for the API: design decisions A1–A18 and the rejection mapping in `info.description`, schemas, and named examples keyed by spec example IDs (plus contract-level `invalid-currency`, `malformed-json`, `internal-error`, `over-long-amount`). Changes need approval. |
+| [doc/api/changelog.md](doc/api/changelog.md) | The contract's history, newest first: per version the change, MAJOR/MINOR/PATCH classification, oasdiff result, decision and backlog item. Written by `/contract-change`. |
+| [.spectral.yaml](.spectral.yaml) | Spectral ruleset for the contract: `spectral:oas`, OWASP 2023, four project rules, overrides with reasons. Its header holds the lint command. |
+| [.claude/commands/](.claude/commands/) | The six Claude Code commands described in section 6. |
 
 The spec's rules:
 
@@ -462,8 +603,8 @@ The spec's rules:
 
 ## 9. Lessons learned
 
-Each line links to the [CLAUDE.md](CLAUDE.md) rule it comes from. `T<n>` are backlog items that have since been
-closed; they appear in the git commit messages, not in the current `doc/backlog.md`.
+Each line links to the [CLAUDE.md](CLAUDE.md) rule or the file it comes from. `T<n>` are backlog items that have
+since been closed; they appear in the git commit messages, not in the current `doc/backlog.md`.
 
 - Write no production code without a failing test that requires it, and make it fail for the right reason —
   [Development workflow](CLAUDE.md#development-workflow-atdd--tdd).
@@ -487,3 +628,10 @@ closed; they appear in the git commit messages, not in the current `doc/backlog.
   of silently merging (T14) — [Coding conventions](CLAUDE.md#coding-conventions).
 - Never `@Disabled` or delete a test, and never change a test's expectation, to get green —
   [Boundaries](CLAUDE.md#boundaries---ask-before-doing-any-of-these).
+- Prediction is not measurement: 1.0.1 was predicted PATCH, oasdiff rated it ERR (`request-property-max-length-set`),
+  so the developer decided and the reason is in the changelog — [contract-change.md](.claude/commands/contract-change.md).
+- Canary trap: a test built from the real English messages could not tell sort-by-code from sort-by-message, so
+  `FieldViolationsTest` uses messages that sort opposite to their codes (T19) —
+  [Development workflow](CLAUDE.md#development-workflow-atdd--tdd).
+- Accepted oasdiff findings repeat against main until the branch is merged: the 1.0.1 ERR show up again in the
+  1.0.2 and 1.0.3 runs — [changelog.md](doc/api/changelog.md).
