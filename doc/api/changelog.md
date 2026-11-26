@@ -2,6 +2,19 @@
 
 Newest first. Written by /contract-change.
 
+## 1.0.3 - 2026-11-26
+- **Change:** the `over-long-amount-Problem` example's `invalidParams[0].reason` now shows what the API returns for a
+  41-digit amount (`must match "^-?[0-9]{1,15}(\.[0-9]+)?$"`, the `@Pattern` message, which survives because
+  violations are chosen by constraint name, Pattern before Size) instead of the `@Size` message. Example value only;
+  A14 still does not promise which reason survives, and clients rely on `invalidParams[].name` only.
+- **Classification:** PATCH - documentation only: no schema, request or response structure changes; generated code
+  unchanged.
+- **oasdiff:** breaking: none from this change (against main: the 2 ERR `request-property-max-length-set` from 1.0.1,
+  already accepted there); changelog against main: those 2 ERR plus 5 INFO (`api-version-changed`,
+  4x `response-property-max-length-set` from 1.0.1); example values are not tracked by oasdiff.
+- **Decision:** as predicted.
+- **Backlog:** none.
+
 ## 1.0.2 - 2026-11-26
 - **Change:** A14 and `Problem.invalidParams` state that each request field is named at most once, even when it
   breaks several constraints (e.g. pattern and `maxLength`); new contract-level example `over-long-amount-Problem`
