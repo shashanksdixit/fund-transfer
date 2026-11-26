@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
 /**
- * Contract-level acceptance tests (A4, A13, A14, A17) against src/main/resources/openapi/fund-transfer-api.yaml.
+ * Contract-level acceptance tests (A3, A4, A5, A9, A13, A14, A17) against src/main/resources/openapi/fund-transfer-api.yaml.
  * Every expected value comes from an A-decision or a named example of the contract; balances come from the
  * spec's reference accounts.
  */
@@ -105,6 +105,68 @@ class TransferApiContractIT extends AcceptanceTestBase {
                 "INVALID_REQUEST", true);
         assertThat(response.json("$.invalidParams[*].name")).as("A14: exactly one entry, name only (never reason)")
                 .isEqualTo(List.of("currency"));
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("A9, A14 / CONTRACT over-long-amount: a 41-digit amount is INVALID_REQUEST naming amount once")
+    void a14_contract_over_long_amount_names_amount_once() {
+        // over-long-amount-Problem summary: "amount of 41 digits breaks both its pattern and maxLength";
+        // other fields from the invalid-currency-Request example
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0903")
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("1".repeat(41))
+                .currency("INR"));
+
+        // over-long-amount-Problem example
+        assertProblem(response, 400, "invalid-request", "Invalid request", "the request is invalid",
+                "INVALID_REQUEST", true);
+        assertThat(response.json("$.invalidParams[*].name"))
+                .as("A14: amount named once, name only (never reason), body: %s", response.body())
+                .isEqualTo(List.of("amount"));
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("A3, A14: a 65-character requestId is INVALID_REQUEST (not REQUEST_ID_REQUIRED) naming requestId once")
+    void a3_a14_over_long_request_id_is_invalid_request_naming_request_id_once() {
+        // A3: pattern ^[A-Za-z0-9-]{1,64}$, maxLength 64; 65 characters from the pattern's character set
+        String overLongRequestId = "REQ-" + "0".repeat(61);
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId(overLongRequestId)
+                .from("ACC-1001")
+                .to("ACC-1002")
+                .amount("100.00")
+                .currency("INR"));
+
+        // A4 covers only missing/empty; A14, A16: the invalid-request problem
+        assertProblem(response, 400, "invalid-request", "Invalid request", "the request is invalid",
+                "INVALID_REQUEST", true);
+        assertThat(response.json("$.invalidParams[*].name"))
+                .as("A14: requestId named once, name only (never reason), body: %s", response.body())
+                .isEqualTo(List.of("requestId"));
+        assertBalances(Map.of());
+    }
+
+    @Test
+    @DisplayName("A5, A14: a 17-character sourceAccountId is INVALID_REQUEST naming sourceAccountId once")
+    void a5_a14_over_long_source_account_id_is_invalid_request_naming_source_account_id_once() {
+        // A5: pattern ^ACC-[0-9]{4,12}$, maxLength 16; "ACC-" plus 13 digits = 17 characters
+        ApiResponse response = transferApi.submit(aTransfer()
+                .requestId("REQ-0905")
+                .from("ACC-1234567890123")
+                .to("ACC-1002")
+                .amount("100.00")
+                .currency("INR"));
+
+        // A14, A16: the invalid-request problem
+        assertProblem(response, 400, "invalid-request", "Invalid request", "the request is invalid",
+                "INVALID_REQUEST", true);
+        assertThat(response.json("$.invalidParams[*].name"))
+                .as("A14: sourceAccountId named once, name only (never reason), body: %s", response.body())
+                .isEqualTo(List.of("sourceAccountId"));
         assertBalances(Map.of());
     }
 

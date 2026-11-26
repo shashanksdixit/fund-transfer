@@ -103,10 +103,11 @@ class ContractViolationHandler {
 
     /**
      * A14: the reason is the validator's message (e.g. the pattern a field must match). Unlike Jackson's message it
-     * only repeats the public contract, and clients rely on {@code invalidParams[].name} only.
+     * only repeats the public contract, and clients rely on {@code invalidParams[].name} only. Each field is named
+     * once ({@link FieldViolations#onePerField}).
      */
     private static List<InvalidParamDto> invalidParams(List<FieldError> errors) {
-        return errors.stream()
+        return FieldViolations.onePerField(errors).stream()
                 .map(error -> new InvalidParamDto(error.getField(), error.getDefaultMessage()))
                 .toList();
     }
