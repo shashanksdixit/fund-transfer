@@ -10,6 +10,8 @@ Input: $ARGUMENTS
 - First word: feature slug -> spec `doc/spec/<slug>.md`, contract `src/main/resources/openapi/fund-transfer-api.yaml`.
 - Rest: which examples to turn into acceptance tests. A rule ID (`R1`) means all its examples.
   `contract` means the contract-level examples (example keys without a spec ID, e.g. `invalid-currency`).
+  Spec IDs are unique across specs (CLAUDE.md), so a selected ID must belong to this slug's spec: stop if it is
+  defined in another spec.
 
 You write **acceptance tests and test support code only**. You never write production code in this command.
 The goal is a test that is RED for the RIGHT REASON. Making it green is the job of `/tdd`.
@@ -26,16 +28,23 @@ The goal is a test that is RED for the RIGHT REASON. Making it green is the job 
   - `detail` = the exact reason text from the spec's "Rejection reasons" table;
   - balances and outcome fields from the spec example.
 - **Every example asserts balances** of the accounts involved after the call (unchanged for rejections).
-- Accepted outcomes: assert every field of the outcome. `transferId` is asserted to be a UUID, not a fixed value.
-  For resubmissions (R8), assert the same `transferId` and `executedAt` as the original response.
+- Accepted outcomes: assert every field of the outcome. Server-generated identifiers are asserted against the
+  format the contract defines for them (its A-decision), never against a fixed value.
+  For resubmission examples (the spec's idempotency rule, if it has one), assert the same identifier and
+  timestamps as the original response.
 - **Given state is built through the API whenever possible**: earlier transfers in a "Given" are made by calling
   the API with the clock set to that moment, then the clock is moved to "now". Only reference data (accounts)
   and the clock are set up outside the API.
 - **Layers in the test code:** test classes talk only to drivers; only drivers touch the app.
   Drivers are the only test classes allowed to use production types (e.g. an out-port to seed accounts).
-- Naming: one test class per feature, `<Feature>AcceptanceIT` in `src/test/java/com/example/fundtransfer/acceptance/`.
-  One test method per example, named like `r7_e1_accepted_transfer_returns_full_outcome`, with
-  `@DisplayName("R7-E1: ...")`. Contract-level examples use `@DisplayName("CONTRACT invalid-currency: ...")`.
+- Naming (CLAUDE.md), all in `src/test/java/com/example/fundtransfer/acceptance/`:
+  - spec examples: one test class per feature, `<Feature>AcceptanceIT`, `<Feature>` = the slug in PascalCase
+    (`transfer-funds` -> `TransferFundsAcceptanceIT`, `reverse-transfer` -> `ReverseTransferAcceptanceIT`);
+    one test method per example, named like `r7_e1_accepted_transfer_returns_full_outcome`, with
+    `@DisplayName("R7-E1: ...")`;
+  - contract-level examples: in the `*ApiContractIT` of the generated API interface the example exercises
+    (`TransfersApi` -> `TransferApiContractIT`); an interface that has none yet gets its own class, named the same
+    way. `@DisplayName("CONTRACT invalid-currency: ...")`.
 - Never `@Disabled`, never mock production code, never edit production code, the spec or the contract.
 - Any change to `pom.xml` needs my explicit approval in this conversation.
 
@@ -46,11 +55,16 @@ Report:
    balance assertions.
 2. Harness status: which of these exist already under `acceptance/support/` and which are missing:
    - acceptance test base (annotation or base class) with RANDOM_PORT and the test configuration;
-   - `TestClock`: a mutable `java.time.Clock` in Asia/Kolkata, reset to the spec's "current date/time" before
-     each test, exposed as the `@Primary` `java.time.Clock` bean (production code must read time from that bean);
+   - `TestClock`: a mutable `java.time.Clock`, exposed as the `@Primary` `java.time.Clock` bean (production code
+     must read time from that bean), reset before each test to the "current date/time" and time zone of the
+     reference data of **the spec this test class tests**. The value comes from the test class (e.g. a constant
+     per `<Feature>AcceptanceIT`), never from a value hard-wired in the shared harness; if the harness hard-wires
+     one, say so and plan the change in Phase 2;
    - `DatabaseCleaner`: schema-agnostic cleanup of all H2 tables before each test (no knowledge of table names);
-   - `TransferApiDriver`: sends requests with `RestTestClient` (Spring Framework 7, spring-test) to the random
-     port; builds the body as a map so that fields can be omitted; returns status + JSON body;
+   - the API driver for the operations under test (existing: `TransferApiDriver`; extend it, or add
+     `<Feature>ApiDriver` for operations it does not cover): sends requests with `RestTestClient` (Spring
+     Framework 7, spring-test) to the random port; builds the body as a map so that fields can be omitted; returns
+     status + JSON body;
    - `AccountsDriver`: seeds the spec's reference accounts and reads balances.
 3. Build status: is a Failsafe plugin declared so that `*IT` classes run in `./mvnw verify`?
 Then ask me to confirm before Phase 2.

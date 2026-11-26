@@ -29,13 +29,20 @@ For every point, look for concrete evidence in the diff. Skip a point only if no
 - Every acceptance test maps to exactly one spec example (ID in name and @DisplayName), with the example's data.
 - Expected values in acceptance tests come from the spec/contract, never from production code.
 - Rejection reason texts are identical to the spec's "Rejection reasons" table (character by character).
-- Decisions D... are honoured where the code touches them (check order D10/D16, neutral reason D17/D19,
-  decimals D14, no balances in outcomes D13, ...).
+- Decisions D... of every spec the diff touches are honoured where the code touches them (transfer-funds e.g.
+  check order D10/D16, neutral reason D17/D19, decimals D14, no balances in outcomes D13, ...).
+- **Spec IDs are unique across specs** (CLAUDE.md): every R, D and Q ID that the diff adds to `doc/spec/` is not
+  already used on `main` by any spec (`git show main:doc/spec/<file>` for every spec on main), and continues after
+  the highest ID of its kind. A collision is a BLOCKER (contract example keys and test names would become
+  ambiguous).
+- Test classes follow the naming in CLAUDE.md: `<Feature>AcceptanceIT` (slug in PascalCase) for spec examples,
+  the `*ApiContractIT` of the exercised API interface for contract-level examples.
 - No behaviour exists that no spec example or decision asks for.
 
 **B. Contract conformance (API-first)**
 - The web adapter implements the generated interface; no hand-written mappings for contract paths.
-- Status codes, `code` values, `type` URIs, media types match the contract's mapping table (A10-A18).
+- Status codes, `code` values, `type` URIs, media types match the contract's mapping table and its error
+  A-decisions.
 - The contract validates shape only; no business rule is enforced in the contract or in the web adapter.
 - Generated DTOs do not leave `adapter/in/web`.
 
@@ -60,7 +67,8 @@ For every point, look for concrete evidence in the diff. Skip a point only if no
 - Null handling, error paths, duplication, naming, dead code, leftover debug output, unused imports.
 
 **F. Security and privacy**
-- No data about another customer leaks through responses, error details or logs (cf. D13, D17, D19).
+- No data about another customer leaks through responses, error details or logs (the privacy decisions of the
+  specs involved; transfer-funds: D13, D17, D19).
 - No sensitive data in logs; errors do not expose stack traces or internals.
 
 **G. Build health**

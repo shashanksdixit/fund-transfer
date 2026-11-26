@@ -240,9 +240,13 @@ optimistic-locking failure or a duplicate request id), and exposes that as the s
 ### Order of work (API-first)
 
 1. **Spec** — example mapping produces `doc/spec/<feature>.md`: rules (R1, R2, ...), examples (R1-E1, ...),
-   rejection reasons, decisions (D1, ...), open questions. Humans agree it (`Status: Agreed`).
+   rejection reasons, decisions (D1, ...), open questions. Humans agree it (`Status: Agreed`). R, D and Q IDs are
+   **unique across all specs**: a new spec continues after the highest existing ID (after transfer-funds: R9, D27,
+   Q1), so example keys, test names and `/tdd` arguments identify their feature without a prefix.
 2. **Contract** — `src/main/resources/openapi/fund-transfer-api.yaml`, with design decisions (A1, ...), a
-   mapping table (reason → HTTP status → `code`) and named examples whose keys are spec example IDs.
+   mapping table (reason → HTTP status → `code`) and named examples whose keys are spec example IDs. The first
+   feature writes it (`/api-spec`); every later feature adds to it through a proposal
+   (`doc/api/proposals/<slug>.md`, written by `/api-spec`, applied by `/contract-change`).
 3. **Generate** — `./mvnw compile` generates `TransfersApi` and the `*Dto` classes.
 4. **Acceptance tests** — red for the right reason.
 5. **TDD** — unit tests one at a time until the acceptance test is green.
@@ -286,15 +290,19 @@ that works today:
   already enforces it must be named (e.g. a pattern that already caps the length).
 
 [doc/api/changelog.md](doc/api/changelog.md) is the contract's history, newest first, one entry per version
-(change, classification, oasdiff result, decision, backlog). Written by `/contract-change`.
+(change, classification, Phase 1 prediction, oasdiff result, decision, backlog). Written by `/contract-change`.
 
 ### Outer loop (ATDD) and inner loop (TDD)
 
 - **Acceptance tests** (`src/test/java/com/example/fundtransfer/acceptance/`) call the real app over HTTP
   (`@SpringBootTest(webEnvironment = RANDOM_PORT)`, H2), assert on raw JSON (never on generated DTOs), and take
   expected values from the spec and contract, never from the code. Each method references its example ID, e.g.
-  `@DisplayName("R7-E1: ...")`. Before each test `AcceptanceTestBase` empties the database (`DatabaseCleaner`)
-  and resets `TestClock` (the `@Primary` `java.time.Clock`) to the spec's current time.
+  `@DisplayName("R7-E1: ...")`. Spec examples live in `<Feature>AcceptanceIT` (the slug in PascalCase:
+  `TransferFundsAcceptanceIT`), contract-level examples in the `*ApiContractIT` of the generated API interface
+  they exercise (`TransfersApi` → `TransferApiContractIT`). Before each test `AcceptanceTestBase` empties the
+  database (`DatabaseCleaner`) and resets `TestClock` (the `@Primary` `java.time.Clock`) to the current time of
+  the spec the class tests. The rule is that the value comes from the test class; today the harness still holds
+  the transfer-funds value (`TestClock.SPEC_NOW`), and the first `/atdd` for a second feature moves it.
 - **Unit tests**, strictly one at a time: write one failing test → run it and show the failure → minimum code →
   run tests → refactor. Domain tests are plain JUnit; service tests use in-memory fakes; the persistence
   adapter uses a JPA slice on H2; the web adapter a Spring MVC slice.
@@ -356,7 +364,8 @@ File: [example-map.md](.claude/commands/example-map.md). Tools: Read, Glob, Grep
   only what you confirm goes into the spec. Business language only (no HTTP, JSON, classes).
 - **Phases** — every reply ends with a question and waits:
   1. Story (As a / I want / So that) and scope → you confirm or correct.
-  2. Rules R1..Rn → you accept, edit, remove or add (more than 8 rules → Claude suggests a split).
+  2. Rules, numbered after the highest R in `doc/spec/` (decisions and red cards likewise continue the D and Q
+     numbering) → you accept, edit, remove or add (more than 8 rules → Claude suggests a split).
   3. Reference data (accounts, limits, clock) → you confirm.
   4. Examples per rule (`ID | Given | When | Then`) → you confirm, one rule (or two small ones) per reply.
   5. Open questions (you answer → Decision Dn, or keep open), consistency check, verdict READY / NOT READY.
@@ -375,25 +384,34 @@ File: [api-spec.md](.claude/commands/api-spec.md). Tools: Read, Glob, Grep, Writ
 - **Arguments:** `<feature-slug>` → reads `doc/spec/<slug>.md`.
 - **Stops immediately** if the spec's Status is not `Agreed` or it has open questions.
 - **Phases:**
-  1. Summary: rules, examples, rejection reasons, what the spec defers to the contract → you confirm.
-  2. Design decisions table (A1..An) and the reason → status → `code` mapping; no YAML yet → you accept or
-     change each decision.
-  3. Shows the complete YAML → **writes only after you reply exactly `write`**. Then reports counts and spec
+  1. Summary: rules, examples, rejection reasons, what the spec defers to the contract; whether the contract
+     exists (then its version, highest A-ID and the decisions that apply unchanged) → you confirm.
+  2. Design decisions table (A-IDs continuing the contract's numbering, A1 for a new contract) and the reason →
+     status → `code` mapping; no YAML yet → you accept or change each decision.
+  3. Shows the complete content → **writes only after you reply exactly `write`**. Then reports counts and spec
      examples without a contract example, and stops.
-- **Writes:** only `src/main/resources/openapi/fund-transfer-api.yaml` (OpenAPI 3.0.3). Never Java code, tests,
-  `pom.xml` or the spec, and it does not run code generation.
+- **Writes**, depending on whether the contract exists:
+  - **new contract:** `src/main/resources/openapi/fund-transfer-api.yaml` (OpenAPI 3.0.3, version `1.0.0`). The
+    command has no shell, so it tells you to run the Spectral lint;
+  - **existing contract:** only `doc/api/proposals/<slug>.md` (A-decisions, mapping-table rows, YAML fragments per
+    insertion point, named examples, expected classification). It **never edits an existing contract**; the next
+    step is `/contract-change <slug> apply doc/api/proposals/<slug>.md`.
+
+  Never Java code, tests, `pom.xml` or the spec, and it does not run code generation.
 
 ```text
-/api-spec transfer-funds
+/api-spec transfer-funds        # first feature: wrote the contract, 1.0.0
+/api-spec reverse-transfer      # existing contract: writes doc/api/proposals/reverse-transfer.md
 ```
 
 ### `/contract-change` — change the published contract
 
 File: [contract-change.md](.claude/commands/contract-change.md). Tools: Read, Glob, Grep, Write, Edit, Bash.
 
-- **Arguments:** `<feature-slug> <description of the change>`. The first word is the slug (spec
-  `doc/spec/<slug>.md`); the rest is free text and may name a backlog item (`T18`), which makes `doc/backlog.md`
-  part of the input.
+- **Arguments:** `<feature-slug> <description of the change>` or `<feature-slug> apply doc/api/proposals/<slug>.md`.
+  The first word is the slug (spec `doc/spec/<slug>.md`). The rest is either free text, which may name a backlog
+  item (`T18`) and so makes `doc/backlog.md` part of the input, or `apply <proposal>`: the approved `/api-spec`
+  proposal is the change (stops if it is not `Approved` or its base version is not the contract's version).
 - **Role:** Claude is the API designer and proposes; you decide. The contract changes first, generated code
   follows, tests and production code come later with `/atdd` and `/tdd`.
 - **Phases:**
@@ -406,7 +424,10 @@ File: [contract-change.md](.claude/commands/contract-change.md). Tools: Read, Gl
      before), edit, Spectral with 0 errors, `oasdiff breaking --fail-on ERR` and `oasdiff changelog` against the
      baseline. **If oasdiff reports breaking where Phase 1 predicted additive or PATCH, it stops** and explains both
      views → **you reply `accept <classification>: <reason>`** (the reason goes into the changelog verbatim) or
-     `stop`. Then `./mvnw -q compile` and a diff of the generated code, the changelog entry, removal of a backlog
+     `stop`. Then `./mvnw -q compile` and a diff of the generated Java sources (the generator's
+     `.openapi-generator/` checksum is ignored). **If a generated source differs from the Phase 1 prediction, it
+     stops** in the same way → `accept generated: <reason>` or `stop`. Then the changelog entry (with a
+     **Prediction** line next to the classification, so "as predicted" can be checked), removal of a backlog
      override made unnecessary, and the hand-over: affected tests, next `/atdd` / `/tdd` commands (or "none
      needed" with the reason), the backlog row to remove once its test is green.
 - **Writes:** the contract, `doc/api/changelog.md`, the removal of a backlog override in `.spectral.yaml`, and the
@@ -439,6 +460,12 @@ contract tests in commit `cf1dab2`.
 ```
 Hypothetical: a new required request field is breaking, so Phase 1 classifies it MAJOR and stops; no file changes.
 
+```text
+/contract-change reverse-transfer apply doc/api/proposals/reverse-transfer.md
+```
+How a second feature reaches the contract: the proposal's fragments, A-decisions and examples are applied, linted
+and diffed; a new operation is MINOR.
+
 ### `/atdd` — acceptance tests first (outer loop)
 
 File: [atdd.md](.claude/commands/atdd.md). Tools: Read, Glob, Grep, Write, Edit, Bash.
@@ -457,6 +484,9 @@ File: [atdd.md](.claude/commands/atdd.md). Tools: Read, Glob, Grep, Write, Edit,
      tests will ask for; exact XML if `pom.xml` must change (needs your approval) → **you reply `go`**.
   3. Write tests, run them, classify each as RIGHT REASON / WRONG REASON (fixed in test code and re-run) /
      GREEN ON ARRIVAL (canary). Stops when every selected test is red for the right reason.
+- **Test classes:** spec examples go into `<Feature>AcceptanceIT` (slug in PascalCase), contract-level examples
+  into the `*ApiContractIT` of the API interface they exercise. `TestClock` is reset to the current time of the
+  spec the class tests.
 - **Writes:** acceptance tests and test support code only. Never production code, the spec or the contract;
   never `@Disabled`. The final report lists the production types/beans the failures ask for — the input for
   `/tdd`.
@@ -477,7 +507,9 @@ File: [tdd.md](.claude/commands/tdd.md). Tools: Read, Glob, Grep, Write, Edit, B
   for example backlog items: `/tdd transfer-funds T1 T7 T10` was used here to work on backlog items T1, T7 and
   T10 (commit `91228ea`). Claude interprets such text; the command file gives it no special meaning.
 - **Phases:**
-  1. Diagnose and plan: runs `./mvnw verify -Dit.test=TransferFundsAcceptanceIT` (narrowed if possible), reports
+  1. Diagnose and plan: finds the spec that defines the example ID (IDs are unique across specs) and runs
+     `./mvnw verify -Dit.test=<Feature>AcceptanceIT` (or the `*ApiContractIT` for a contract-level key; narrowed
+     if possible), reports
      the current failure and the layer it points to, proposes a test list for **this failure only**
      → **you reply `go`** (you may edit the list first).
   2. Cycles, one per list item, each logged as RED / GREEN / REFACTOR / suggested COMMIT message with real
@@ -505,7 +537,8 @@ File: [review.md](.claude/commands/review.md). Tools: Read, Glob, Grep, Bash.
   not findings). If the argument is `all`, there is no diff: every tracked file is reviewed (skipping the Maven
   wrapper and `target/`).
 - **No stop points:** it runs in one pass. It reads CLAUDE.md, the specs, the contract and the backlog, goes
-  through checklist A–G (spec, contract, architecture, TDD, conventions, security/privacy, build health), runs
+  through checklist A–G (spec, contract, architecture, TDD, conventions, security/privacy, build health; A
+  includes a BLOCKER check that new spec IDs do not collide with IDs on `main`), runs
   `./mvnw verify` once, and reports: verdict (`APPROVE` / `APPROVE WITH COMMENTS` / `CHANGES REQUESTED`),
   summary, findings table (BLOCKER/MAJOR/MINOR/NIT with file:line and source), backlog impact, what is good.
 - **Writes:** nothing. It does not create, modify or delete files, does not commit and does not fix findings.
@@ -538,28 +571,28 @@ The developer runs the commands, answers at each stop and commits; Claude never 
 | Step | You type | Claude stops with | You reply |
 |------|----------|-------------------|-----------|
 | 1 | `/example-map <slug> <one-line story>` | Story and scope | confirm or correct |
-| | | Rules R1..Rn | accept / edit / add / remove |
+| | | Rules R<k>..R<n> (continuing after the highest ID in `doc/spec/`) | accept / edit / add / remove |
 | | | Reference data | confirm |
 | | | Examples, rule by rule | confirm each |
 | | | Open questions + consistency check + verdict | answer questions until READY |
 | | | Complete spec file | `write` |
 | 2 | *(product owner)* | — | sets `Status: Agreed` in the spec; developer commits |
 | 3 | `/api-spec <slug>` | Summary | confirm |
-| | | Design decisions A1..An + mapping table | accept / change each |
-| | | Complete YAML | `write` |
-| 4 | `./mvnw compile` | — | generated interfaces/DTOs exist; commit the contract |
-| 5 | `/atdd <slug> R1` | Analysis | confirm |
+| | | Design decisions A<k>..A<n> + mapping table | accept / change each |
+| | | Complete YAML (first feature) or proposal `doc/api/proposals/<slug>.md` (later features) | `write` |
+| 4 | first feature: `./mvnw compile` and the Spectral lint; later features: `/contract-change <slug> apply doc/api/proposals/<slug>.md` | first: — ; later: the `/contract-change` stops | generated interfaces/DTOs exist; commit the contract (and the proposal) |
+| 5 | `/atdd <slug> R<k>` | Analysis | confirm |
 | | | Plan (files, harness, ports) | `go` (approve any `pom.xml` change explicitly) |
 | | | Tests red for the right reason + list of missing production types | commit the tests |
-| 6 | `/tdd R1-E1` | Current failure + test list | `go` (edit the list if needed) |
-| | | MOVED INWARD (new failure) | `/tdd R1-E1` again |
+| 6 | `/tdd R<k>-E1` | Current failure + test list | `go` (edit the list if needed) |
+| | | MOVED INWARD (new failure) | `/tdd R<k>-E1` again |
 | | | GREEN | commit (using the suggested messages) |
 | 7 | repeat 5–6 for each rule, and `/atdd <slug> contract` for contract-level examples | | |
 | 8 | `/review main` | Verdict + findings | fix findings in new `/tdd` runs or tasks, re-run `/review main` |
 | 9 | *(developer)* | — | `./mvnw verify` green, update `doc/backlog.md`, push and open the PR (no command for this in the repo) |
 
-Note: `/tdd` Phase 1 names `TransferFundsAcceptanceIT` as the command to run; for another feature, Claude has to
-use that feature's `<Feature>AcceptanceIT` class instead.
+`<k>` is the first free rule number: 1 for the first feature, 9 for the feature after transfer-funds. `/tdd` finds
+the feature from the example ID and runs that feature's `<Feature>AcceptanceIT`.
 
 ### Changing the published contract
 
@@ -584,11 +617,12 @@ chain ends after step 1.
 | [doc/spec/transfer-funds.md](doc/spec/transfer-funds.md) | The agreed spec (Status: Agreed) from example mapping: story, scope, glossary, reference data, rules R1–R8 with examples, rejection reasons (exact texts), decisions, open questions. Edited by humans only. |
 | [doc/backlog.md](doc/backlog.md) | Technical backlog of known gaps (`T<n>`), each naming the test that should drive it. An item is removed only when a test covers it. Currently open: T13 (unexplained flaky build failure), T15 (framework 415/405 responses are not Problem Details), T16 (no security scheme, 401/403), T17 (no rate limiting, 429). |
 | [src/main/resources/openapi/fund-transfer-api.yaml](src/main/resources/openapi/fund-transfer-api.yaml) | The API contract (version 1.0.3) and single source of truth for the API: design decisions A1–A18 and the rejection mapping in `info.description`, schemas, and named examples keyed by spec example IDs (plus contract-level `invalid-currency`, `malformed-json`, `internal-error`, `over-long-amount`). Changes need approval. |
-| [doc/api/changelog.md](doc/api/changelog.md) | The contract's history, newest first: per version the change, MAJOR/MINOR/PATCH classification, oasdiff result, decision and backlog item. Written by `/contract-change`. |
+| [doc/api/changelog.md](doc/api/changelog.md) | The contract's history, newest first: per version the change, MAJOR/MINOR/PATCH classification, Phase 1 prediction, oasdiff result, decision and backlog item. Written by `/contract-change`. |
+| `doc/api/proposals/<slug>.md` | API design of a feature added to the existing contract: A-decisions, mapping rows, YAML fragments, named examples. Written by `/api-spec`, applied by `/contract-change <slug> apply ...`. None yet. |
 | [.spectral.yaml](.spectral.yaml) | Spectral ruleset for the contract: `spectral:oas`, OWASP 2023, four project rules, overrides with reasons. Its header holds the lint command. |
 | [.claude/commands/](.claude/commands/) | The six Claude Code commands described in section 6. |
 
-The spec's rules:
+The transfer-funds rules (the next spec continues at R9):
 
 | Rule | Summary |
 |------|---------|

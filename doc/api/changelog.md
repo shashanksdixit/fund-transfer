@@ -9,6 +9,7 @@ Newest first. Written by /contract-change.
   A14 still does not promise which reason survives, and clients rely on `invalidParams[].name` only.
 - **Classification:** PATCH - documentation only: no schema, request or response structure changes; generated code
   unchanged.
+- **Prediction:** PATCH; oasdiff: none from this change; generated code: unchanged (backfilled 2026-11-26).
 - **oasdiff:** breaking: none from this change (against main: the 2 ERR `request-property-max-length-set` from 1.0.1,
   already accepted there); changelog against main: those 2 ERR plus 5 INFO (`api-version-changed`,
   4x `response-property-max-length-set` from 1.0.1); example values are not tracked by oasdiff.
@@ -23,6 +24,7 @@ Newest first. Written by /contract-change.
 - **Classification:** PATCH - no schema structure changes, the request side is unchanged, and the set of names in
   `invalidParams` stays the same (only duplicate entries go away); A14 already tells clients to rely on
   `invalidParams[].name` only.
+- **Prediction:** PATCH; oasdiff: none from this change; generated code: not recorded (backfilled 2026-11-26).
 - **oasdiff:** breaking: none from this change (against main: the 2 ERR `request-property-max-length-set` from 1.0.1,
   already accepted there); changelog against 1.0.1: 1 INFO (`api-version-changed`).
 - **Decision:** as predicted.
@@ -34,6 +36,8 @@ Newest first. Written by /contract-change.
   caps their patterns already enforce; A3 and A5 state the limit.
 - **Classification:** PATCH - the patterns `^[A-Za-z0-9-]{1,64}$` and `^ACC-[0-9]{4,12}$` already cap the length at
   the same values, so no request valid under 1.0.0 is rejected.
+- **Prediction:** PATCH; oasdiff: WARN `request-property-max-length-set`; generated code: not recorded (backfilled
+  2026-11-26, from the developer; not recorded in the repository at the time).
 - **oasdiff:** breaking: 2 ERR (`request-property-max-length-set` on `requestId` and on `AccountId` via
   `destinationAccountId`/`sourceAccountId`), 0 WARN; changelog: those 2 ERR plus 5 INFO (`api-version-changed`,
   4x `response-property-max-length-set` for 200 and 201).

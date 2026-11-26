@@ -9,3 +9,4 @@ Remove an item only when a test covers it.
 | T15 | 415/405 (and other framework 4xx) return Spring's default body, not problem+json; the contract defines no such responses | contract decision first, then contract acceptance tests |
 | T16 | Security scheme and 401/403 once an authentication story exists (OWASP API2/API8 in .spectral.yaml) | contract decision first, then contract acceptance tests |
 | T17 | Rate-limiting decision: 429 problem and rate-limit headers (OWASP API4 in .spectral.yaml) | contract decision first, then contract acceptance tests |
+| T20 | TestClock reset value is hard-wired to the transfer-funds reference data (TestClock.SPEC_NOW); CLAUDE.md requires the value from each acceptance class own spec | first /atdd of a second feature (reverse-transfer) |
