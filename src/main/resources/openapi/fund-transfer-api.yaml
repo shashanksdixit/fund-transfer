@@ -1,14 +1,15 @@
 openapi: 3.0.3
 info:
   title: Fund Transfer API
-  version: 1.0.3
+  version: 1.0.4
   contact:
     name: Shashank Dixit (fund-transfer tutorial)
     url: https://github.com/shashanksdixit/fund-transfer
   description: |
     Internal fund transfers between accounts of the same bank.
-    Behaviour is specified in `doc/spec/transfer-funds.md` (status: Agreed). This contract validates
-    shape only; every business rule (R1..R8) is enforced by the domain and reported with its exact reason.
+    Behaviour is specified in the agreed specs in `doc/spec/`, one per feature; each operation's description
+    names its spec. This contract validates shape only; every business rule of those specs is enforced by the
+    domain and reported with its exact reason.
 
     ## Design decisions
     - **A1** `POST /transfers`, operationId `transferFunds`, tag `Transfers`; no base path or version in the path.
@@ -47,8 +48,10 @@ info:
     | the request is invalid *(contract-level, not a spec reason)* | - | 400 | INVALID_REQUEST |
     | an unexpected error occurred *(contract-level, not a spec reason)* | - | 500 | INTERNAL_ERROR |
 
-    Example keys are spec example IDs (e.g. `R7-E1`). Keys without an example ID (`invalid-currency`,
-    `malformed-json`, `internal-error`, `over-long-amount`) are contract-level examples, not spec examples.
+    Example keys are spec example IDs (e.g. `R7-E1`). Spec example IDs are unique across all specs in `doc/spec/`
+    (rule, decision and question numbering continues from one spec to the next), so a key needs no feature prefix.
+    Keys without an example ID (`invalid-currency`, `malformed-json`, `internal-error`, `over-long-amount`) are
+    contract-level examples, not spec examples.
 servers:
   - url: /
     x-internal: true
@@ -67,6 +70,7 @@ paths:
         Resubmitting an accepted request with the same `requestId` and the same details returns the
         original outcome (200) without moving money again (R8). Rejected requests are not remembered.
         Exactly one reason is reported: the contract is checked first, then R8, then R1 to R6.
+        Specified in doc/spec/transfer-funds.md (R1-R8).
       requestBody:
         required: true
         content:

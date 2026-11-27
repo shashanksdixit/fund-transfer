@@ -2,6 +2,21 @@
 
 Newest first. Written by /contract-change.
 
+## 1.0.4 - 2026-11-27
+- **Change:** the contract's texts become feature-agnostic: the `info.description` intro points to the agreed specs
+  in `doc/spec/` (one per feature, each operation's description names its spec) instead of transfer-funds only;
+  the `POST /transfers` description names its spec (`doc/spec/transfer-funds.md`, R1-R8); the example-key note
+  states that spec example IDs are unique across all specs, so keys need no feature prefix. No A-decision touched.
+- **Classification:** PATCH - documentation only: no schema, request or response structure changes; the only
+  generated-code change is the `transferFunds` Javadoc.
+- **Prediction:** PATCH; oasdiff: none from this change; generated code: `TransfersApi.java` Javadoc description line
+  gains "Specified in doc/spec/transfer-funds.md (R1-R8).", the five DTOs unchanged.
+- **oasdiff:** breaking: none from this change (against main: the 2 ERR `request-property-max-length-set` from 1.0.1,
+  already accepted there); changelog against main: those 2 ERR plus 5 INFO (`api-version-changed`,
+  4x `response-property-max-length-set` from 1.0.1); description changes are not reported by oasdiff.
+- **Decision:** as predicted.
+- **Backlog:** none.
+
 ## 1.0.3 - 2026-11-26
 - **Change:** the `over-long-amount-Problem` example's `invalidParams[0].reason` now shows what the API returns for a
   41-digit amount (`must match "^-?[0-9]{1,15}(\.[0-9]+)?$"`, the `@Pattern` message, which survives because
