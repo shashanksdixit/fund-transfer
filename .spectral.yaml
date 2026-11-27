@@ -1,5 +1,5 @@
 # Spectral ruleset for src/main/resources/openapi/fund-transfer-api.yaml
-# Run: npx -y @stoplight/spectral-cli@6.17.1 lint src/main/resources/openapi/fund-transfer-api.yaml --ruleset .spectral.yaml
+# Run: scripts/check-contract.sh (pins the Spectral version and lints the repository file: the overrides below match its path)
 extends:
   - [spectral:oas, recommended]
   - https://unpkg.com/@stoplight/spectral-owasp-ruleset@2.0.1/dist/ruleset.mjs

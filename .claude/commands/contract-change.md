@@ -91,21 +91,22 @@ Then list the files Phase 2 will change and ask me to reply `go` (I may edit the
 
 ## Phase 2 - Apply and check (after `go`)
 1. **Baseline** (before any edit):
-   - `mktemp -d`; write the contract at `git merge-base HEAD main` to `<tmp>/base.yaml`
-     (`git show <merge-base>:src/main/resources/openapi/fund-transfer-api.yaml`). Say whether the branch had already
-     changed the contract against that base (then oasdiff reports both changes together).
-   - Spectral on the **repository file** (not the copy: the overrides in `.spectral.yaml` match the repository path),
-     command as in `.spectral.yaml`. Record errors and warnings per rule: this is "before".
+   - `mktemp -d` (for the generated sources below).
+   - Run `scripts/check-contract.sh` (base: `git merge-base HEAD main`). Record Spectral errors and warnings per
+     rule, and every oasdiff ERR/WARN already on the branch: this is "before". If oasdiff already reports findings,
+     the branch had already changed the contract against that base (oasdiff then reports both changes together);
+     say so.
    - `./mvnw -q generate-sources`, then copy `target/generated-sources/openapi` to `<tmp>/generated-before`.
 2. **Edit** the contract exactly as approved (and the spec, only if approved). Bump `info.version`.
    Show `git diff --ignore-cr-at-eol` of the changed files.
-3. **Spectral** (command as in `.spectral.yaml`): 0 errors required. Report warnings before vs after, per rule.
+3. **Spectral:** run `scripts/check-contract.sh`: 0 Spectral errors required (exit 1 = Spectral errors). Report
+   warnings before vs after, per rule.
    If there are errors, fix the contract (never the ruleset) and re-run; if the fix would change the approved
    proposal, stop and ask.
 4. **oasdiff:**
-   - `oasdiff breaking <tmp>/base.yaml src/main/resources/openapi/fund-transfer-api.yaml --fail-on ERR` (report
-     the exit code and every ERR and WARN line);
-   - `oasdiff changelog <tmp>/base.yaml src/main/resources/openapi/fund-transfer-api.yaml`.
+   from the same run, its oasdiff sections against the merge base:
+   - `breaking --fail-on ERR` (report every ERR and WARN line and the counts in the summary);
+   - `changelog`.
    Compare with the Phase 1 prediction. **If oasdiff reports breaking (ERR, or a WARN that matches a breaking
    category) where Phase 1 predicted additive or PATCH, STOP.** Explain both views: what oasdiff detected
    (a structural rule) and why Phase 1 judged that no working client can notice it (or that it was wrong).
@@ -136,7 +137,7 @@ Then list the files Phase 2 will change and ask me to reply `go` (I may edit the
    ```
    In apply mode, the Change line names the proposal file and the A-decisions added.
 7. **Backlog override:** if the change makes a backlog item's override in `.spectral.yaml` unnecessary, remove that
-   override block (and only that block), re-run Spectral and show the output: 0 errors, and the item's warnings gone.
+   override block (and only that block), re-run `scripts/check-contract.sh` and show the Spectral output: 0 errors, and the item's warnings gone.
    If removing it produces errors, restore the block byte for byte and report that the item is not closed by this
    change.
 8. **Hand-over:**

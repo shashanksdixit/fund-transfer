@@ -39,7 +39,7 @@ Versions are taken from [pom.xml](pom.xml) and [.mvn/wrapper/maven-wrapper.prope
 - Commands below are for Git Bash (the shell this project is developed in). In `cmd`/PowerShell use `mvnw.cmd`.
 - For contract changes only (see [Contract governance](#contract-governance-spectral)):
   - **Node.js**, for `npx`. Spectral is not installed: `npx -y` fetches `@stoplight/spectral-cli@6.17.1`, the
-    version pinned in the run line of [.spectral.yaml](.spectral.yaml).
+    version pinned in [scripts/check-contract.sh](scripts/check-contract.sh).
   - **oasdiff**, as a native binary (no Docker). The repository pins no oasdiff version; `gh release download`
     without a tag takes the latest release.
 
@@ -73,20 +73,19 @@ Versions are taken from [pom.xml](pom.xml) and [.mvn/wrapper/maven-wrapper.prope
 ### Check the contract
 
 ```bash
-# lint: the run line from .spectral.yaml; must report 0 errors
-npx -y @stoplight/spectral-cli@6.17.1 lint src/main/resources/openapi/fund-transfer-api.yaml --ruleset .spectral.yaml
-
-# diff against the contract on main (temporary copy outside the repository)
-tmp=$(mktemp -d)
-git show main:src/main/resources/openapi/fund-transfer-api.yaml > "$tmp/main.yaml"
-oasdiff breaking "$tmp/main.yaml" src/main/resources/openapi/fund-transfer-api.yaml --fail-on ERR
-oasdiff changelog "$tmp/main.yaml" src/main/resources/openapi/fund-transfer-api.yaml
+scripts/check-contract.sh              # Spectral, then oasdiff against git merge-base HEAD main
+scripts/check-contract.sh <git-ref>    # oasdiff against another base
+scripts/check-contract.sh --strict     # an oasdiff ERR is fatal too
 ```
 
-Run Spectral on the repository file, not on a copy: the overrides in `.spectral.yaml` match the repository path.
-The lint must report 0 errors; its warnings are the open debt items from `.spectral.yaml`. If a branch contains a
-breaking finding that was accepted with a recorded reason, `oasdiff breaking` against main exits 1 until the branch
-is merged; the decision is in [doc/api/changelog.md](doc/api/changelog.md).
+Exit codes: 0 = Spectral clean (oasdiff findings reported), 1 = Spectral errors, 2 = `--strict` and an oasdiff
+ERR, 3 = usage or environment problem (missing `npx`/`oasdiff`, unknown base ref).
+
+The script lints the repository file, not a copy (the overrides in `.spectral.yaml` match the repository path), and
+diffs against a temporary copy of the base outside the repository. Spectral must report 0 errors; its warnings are
+the open debt items from `.spectral.yaml`. A breaking finding that was accepted with a recorded reason
+([doc/api/changelog.md](doc/api/changelog.md)) is reported on every run until the branch is merged, so it is not
+fatal by default; `--strict` makes it exit 2.
 
 ### Run the app
 
@@ -616,10 +615,11 @@ chain ends after step 1.
 | [CLAUDE.md](CLAUDE.md) | Project rules for Claude Code and humans: tech stack, commands, package layout, dependency rules, API-first rules, ATDD/TDD workflow, coding conventions, and the boundaries where Claude must ask first (dependencies, specs, contract, test expectations, commits). Loaded automatically by Claude Code. |
 | [doc/spec/transfer-funds.md](doc/spec/transfer-funds.md) | The agreed spec (Status: Agreed) from example mapping: story, scope, glossary, reference data, rules R1–R8 with examples, rejection reasons (exact texts), decisions, open questions. Edited by humans only. |
 | [doc/backlog.md](doc/backlog.md) | Technical backlog of known gaps (`T<n>`), each naming the test that should drive it. An item is removed only when a test covers it. Currently open: T13 (unexplained flaky build failure), T15 (framework 415/405 responses are not Problem Details), T16 (no security scheme, 401/403), T17 (no rate limiting, 429). |
-| [src/main/resources/openapi/fund-transfer-api.yaml](src/main/resources/openapi/fund-transfer-api.yaml) | The API contract (version 1.0.3) and single source of truth for the API: design decisions A1–A18 and the rejection mapping in `info.description`, schemas, and named examples keyed by spec example IDs (plus contract-level `invalid-currency`, `malformed-json`, `internal-error`, `over-long-amount`). Changes need approval. |
+| [src/main/resources/openapi/fund-transfer-api.yaml](src/main/resources/openapi/fund-transfer-api.yaml) | The API contract (its version is `info.version` in the file) and single source of truth for the API: design decisions A1–A18 and the rejection mapping in `info.description`, schemas, and named examples keyed by spec example IDs (plus contract-level `invalid-currency`, `malformed-json`, `internal-error`, `over-long-amount`). Changes need approval. |
 | [doc/api/changelog.md](doc/api/changelog.md) | The contract's history, newest first: per version the change, MAJOR/MINOR/PATCH classification, Phase 1 prediction, oasdiff result, decision and backlog item. Written by `/contract-change`. |
 | `doc/api/proposals/<slug>.md` | API design of a feature added to the existing contract: A-decisions, mapping rows, YAML fragments, named examples. Written by `/api-spec`, applied by `/contract-change <slug> apply ...`. None yet. |
-| [.spectral.yaml](.spectral.yaml) | Spectral ruleset for the contract: `spectral:oas`, OWASP 2023, four project rules, overrides with reasons. Its header holds the lint command. |
+| [.spectral.yaml](.spectral.yaml) | Spectral ruleset for the contract: `spectral:oas`, OWASP 2023, four project rules, overrides with reasons. Run through `scripts/check-contract.sh`. |
+| [scripts/check-contract.sh](scripts/check-contract.sh) | The contract checks: Spectral and oasdiff (breaking + changelog) against a base ref; exit codes 0/1/2/3. Used by `/contract-change` and `/review`. |
 | [.claude/commands/](.claude/commands/) | The six Claude Code commands described in section 6. |
 
 The transfer-funds rules (the next spec continues at R9):

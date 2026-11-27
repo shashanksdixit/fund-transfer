@@ -11,7 +11,8 @@ Scope: everything that changed between the base and the working tree:
 `git diff <base>...HEAD --stat`, `git diff <base>...HEAD`, plus uncommitted changes (`git status`, `git diff`).
 
 You are a **reviewer**, not an author. **Do not create, modify or delete any file. Do not commit.**
-Allowed shell commands: `git` (read-only: diff, log, show, status), `grep`/`find`, `java -version`, `./mvnw verify`.
+Allowed shell commands: `git` (read-only: diff, log, show, status), `grep`/`find`, `java -version`, `./mvnw verify`,
+`scripts/check-contract.sh` (it writes only to a temporary directory outside the repository).
 
 Review only what is in the diff and the files it touches. Judge the code, not intentions: do not assume a
 change is correct because a test or a comment says so.
@@ -73,6 +74,13 @@ For every point, look for concrete evidence in the diff. Skip a point only if no
 
 **G. Build health**
 - Run `./mvnw verify` once and report unit and acceptance test counts. A red build is a BLOCKER.
+- If the diff touches `src/main/resources/openapi/fund-transfer-api.yaml` or `.spectral.yaml`, run
+  `scripts/check-contract.sh <base>` once and report its summary.
+  - A Spectral error (exit 1) is a BLOCKER.
+  - Every oasdiff ERR must have a matching accepted decision in `doc/api/changelog.md`: an entry whose **oasdiff**
+    line names the same rule id for the same property, and whose **Decision** is "accepted by the developer" (or
+    "as predicted" with that ERR in its **Prediction**). An ERR without one is a BLOCKER.
+  - Exit 3 (tool missing, unknown base) is reported as "contract checks not run", not as a finding.
 
 ## Output
 1. **Verdict:** `APPROVE`, `APPROVE WITH COMMENTS` or `CHANGES REQUESTED` (any BLOCKER or MAJOR -> changes requested).
