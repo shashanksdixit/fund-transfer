@@ -325,6 +325,35 @@ class TransferControllerTest {
     }
 
     @Test
+    void over_long_amount_is_400_invalid_request_naming_amount_once() {
+        // 41 digits break both the amount's pattern and its maxLength (A14: each field named at most once)
+        var response = assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"requestId":"REQ-0903","sourceAccountId":"ACC-1001","destinationAccountId":"ACC-1002",
+                         "amount":"%s","currency":"INR"}
+                        """.formatted("1".repeat(41))))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson();
+        response.extractingPath("$.code").isEqualTo("INVALID_REQUEST");
+        response.extractingPath("$.invalidParams[*].name").asArray().containsExactly("amount");
+    }
+
+    @Test
+    void over_long_request_id_is_400_invalid_request_naming_request_id_once() {
+        // 65 characters from the pattern's character set break both its pattern and maxLength 64 (A3); not empty,
+        // so INVALID_REQUEST rather than REQUEST_ID_REQUIRED (A4)
+        var response = assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"requestId":"%s","sourceAccountId":"ACC-1001","destinationAccountId":"ACC-1002",
+                         "amount":"100.00","currency":"INR"}
+                        """.formatted("REQ-" + "0".repeat(61))))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson();
+        response.extractingPath("$.code").isEqualTo("INVALID_REQUEST");
+        response.extractingPath("$.invalidParams[*].name").asArray().containsExactly("requestId");
+    }
+
+    @Test
     void a_missing_request_id_wins_over_other_violations() {
         assertThat(mvc.post().uri("/transfers").contentType(MediaType.APPLICATION_JSON).content("""
                         {"sourceAccountId":"acc-1001","destinationAccountId":"ACC-1002",

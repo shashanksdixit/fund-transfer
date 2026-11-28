@@ -1,18 +1,22 @@
 openapi: 3.0.3
 info:
   title: Fund Transfer API
-  version: 1.0.0
+  version: 1.0.4
+  contact:
+    name: Shashank Dixit (fund-transfer tutorial)
+    url: https://github.com/shashanksdixit/fund-transfer
   description: |
     Internal fund transfers between accounts of the same bank.
-    Behaviour is specified in `doc/spec/transfer-funds.md` (status: Agreed). This contract validates
-    shape only; every business rule (R1..R8) is enforced by the domain and reported with its exact reason.
+    Behaviour is specified in the agreed specs in `doc/spec/`, one per feature; each operation's description
+    names its spec. This contract validates shape only; every business rule of those specs is enforced by the
+    domain and reported with its exact reason.
 
     ## Design decisions
     - **A1** `POST /transfers`, operationId `transferFunds`, tag `Transfers`; no base path or version in the path.
     - **A2** The request identifier is a required body field `requestId` (business data, echoed in the outcome).
-    - **A3** `requestId`: string, pattern `^[A-Za-z0-9-]{1,64}$`, compared case-sensitively.
+    - **A3** `requestId`: string, pattern `^[A-Za-z0-9-]{1,64}$`, `maxLength` 64 (the pattern's own cap, stated for OWASP API4), compared case-sensitively.
     - **A4** An empty `requestId` (`""`) is treated as missing: 400 `REQUEST_ID_REQUIRED`.
-    - **A5** Account identifiers: pattern `^ACC-[0-9]{4,12}$`, case-sensitive (D18).
+    - **A5** Account identifiers: pattern `^ACC-[0-9]{4,12}$`, `maxLength` 16 (the pattern's own cap, stated for OWASP API4), case-sensitive (D18).
     - **A6** Request fields `requestId`, `sourceAccountId`, `destinationAccountId`, `amount`, `currency`; all required (D26). Unknown fields are ignored.
     - **A7** `amount` is a decimal string, pattern `^-?[0-9]{1,15}(\.[0-9]+)?$`. Zero, negative values and any number of decimals pass the contract so that R1 can reject them (D14). `currency` is a separate field.
     - **A8** `currency`: enum `INR`, `USD` (D20).
@@ -21,7 +25,7 @@ info:
     - **A11** Outcome: `transferId`, `requestId`, `sourceAccountId`, `destinationAccountId`, `amount` (always 2 decimals), `currency`, `status` (`ACCEPTED`), `executedAt`. Never a balance (D13).
     - **A12** `transferId`: UUID (D22).
     - **A13** `executedAt`: RFC 3339 date-time, offset `+05:30` (Asia/Kolkata), second precision (D22).
-    - **A14** Contract violations (malformed JSON, missing field, pattern mismatch, unsupported currency): 400 `INVALID_REQUEST`, detail "the request is invalid", with extension `invalidParams` (`name`, `reason`) when one or more request fields can be named. Malformed JSON (a body that cannot be parsed) is `INVALID_REQUEST` without `invalidParams`, because no request field can be named. Exception: missing `requestId` gives 400 `REQUEST_ID_REQUIRED` with the spec reason. Clients and tests rely on `invalidParams[].name` only, never on `reason`.
+    - **A14** Contract violations (malformed JSON, missing field, pattern mismatch, unsupported currency): 400 `INVALID_REQUEST`, detail "the request is invalid", with extension `invalidParams` (`name`, `reason`) when one or more request fields can be named. Each request field is named at most once, even when it breaks several constraints (e.g. pattern and `maxLength`); its `reason` then describes one of them. Malformed JSON (a body that cannot be parsed) is `INVALID_REQUEST` without `invalidParams`, because no request field can be named. Exception: missing `requestId` gives 400 `REQUEST_ID_REQUIRED` with the spec reason. Clients and tests rely on `invalidParams[].name` only, never on `reason`.
     - **A15** All business rejections: 422, distinguished by `code`.
     - **A16** Errors are RFC 9457 Problem Details: `type` = `https://example.com/problems/<kebab-code>`, `title`, `status`, `detail` (exact spec reason), `instance` (`/transfers`), extension `code`.
     - **A17** Unexpected errors: 500 `INTERNAL_ERROR`, detail "an unexpected error occurred".
@@ -44,10 +48,13 @@ info:
     | the request is invalid *(contract-level, not a spec reason)* | - | 400 | INVALID_REQUEST |
     | an unexpected error occurred *(contract-level, not a spec reason)* | - | 500 | INTERNAL_ERROR |
 
-    Example keys are spec example IDs (e.g. `R7-E1`). Keys without an example ID (`invalid-currency`,
-    `malformed-json`, `internal-error`) are contract-level examples, not spec examples.
+    Example keys are spec example IDs (e.g. `R7-E1`). Spec example IDs are unique across all specs in `doc/spec/`
+    (rule, decision and question numbering continues from one spec to the next), so a key needs no feature prefix.
+    Keys without an example ID (`invalid-currency`, `malformed-json`, `internal-error`, `over-long-amount`) are
+    contract-level examples, not spec examples.
 servers:
   - url: /
+    x-internal: true
 tags:
   - name: Transfers
     description: Internal fund transfers between accounts of the same bank.
@@ -63,6 +70,7 @@ paths:
         Resubmitting an accepted request with the same `requestId` and the same details returns the
         original outcome (200) without moving money again (R8). Rejected requests are not remembered.
         Exactly one reason is reported: the contract is checked first, then R8, then R1 to R6.
+        Specified in doc/spec/transfer-funds.md (R1-R8).
       requestBody:
         required: true
         content:
@@ -134,6 +142,8 @@ paths:
                   $ref: '#/components/examples/invalid-currency-Problem'
                 malformed-json:
                   $ref: '#/components/examples/malformed-json-Problem'
+                over-long-amount:
+                  $ref: '#/components/examples/over-long-amount-Problem'
         '422':
           description: Transfer rejected by a business rule; no balance changes.
           content:
@@ -176,6 +186,7 @@ components:
       type: string
       description: Account identifier at this bank, compared exactly as written (D18).
       pattern: '^ACC-[0-9]{4,12}$'
+      maxLength: 16
       example: ACC-1001
     RequestId:
       type: string
@@ -183,6 +194,7 @@ components:
         Customer-supplied identifier, unique across the whole bank (D12), remembered forever for accepted
         transfers (D24). Compared case-sensitively. Missing or empty gives REQUEST_ID_REQUIRED.
       pattern: '^[A-Za-z0-9-]{1,64}$'
+      maxLength: 64
       example: REQ-0061
     Currency:
       type: string
@@ -307,7 +319,7 @@ components:
             - INTERNAL_ERROR
         invalidParams:
           type: array
-          description: Present only when `code` is INVALID_REQUEST and at least one request field can be named; absent for malformed JSON (A14). Clients rely on `name` only.
+          description: Present only when `code` is INVALID_REQUEST and at least one request field can be named; absent for malformed JSON (A14). Each request field appears at most once, even when it breaks several constraints. Clients rely on `name` only.
           items:
             $ref: '#/components/schemas/InvalidParam'
     InvalidParam:
@@ -510,6 +522,18 @@ components:
         detail: the request is invalid
         instance: /transfers
         code: INVALID_REQUEST
+    over-long-amount-Problem:
+      summary: Contract-level example (not a spec example) - amount of 41 digits breaks both its pattern and maxLength; amount is named once (A14)
+      value:
+        type: https://example.com/problems/invalid-request
+        title: Invalid request
+        status: 400
+        detail: the request is invalid
+        instance: /transfers
+        code: INVALID_REQUEST
+        invalidParams:
+          - name: amount
+            reason: 'must match "^-?[0-9]{1,15}(\.[0-9]+)?$"'
     R8-E3-Problem:
       summary: R8-E3 - the request identifier has already been used for a different transfer
       value:

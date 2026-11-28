@@ -40,18 +40,34 @@ Dependency rules (enforced by ArchUnit tests):
 ## API-first rules
 - The contract `src/main/resources/openapi/fund-transfer-api.yaml` is the single source of truth.
 - Order of work: change contract -> regenerate (`./mvnw compile`) -> implement the generated interface.
+- Once the contract exists, every edit to it goes through `/contract-change` (lint, oasdiff, version, changelog).
+  A new feature's API design is written by `/api-spec` to `doc/api/proposals/<slug>.md` and applied with
+  `/contract-change <slug> apply doc/api/proposals/<slug>.md`.
 - Errors use RFC 9457 Problem Details (`application/problem+json`).
 - Error formats are contract-first too: a new error case or a change to a problem's fields (e.g. `invalidParams`)
   starts as a contract change with a named example.
 - Never change the contract silently to make code easier; propose the change and wait for approval.
+- After every contract edit, run `scripts/check-contract.sh` (Spectral + oasdiff against the merge base with main);
+  Spectral must report no errors.
 
 ## Development workflow (ATDD + TDD)
 1. **Spec**: each feature has `doc/spec/<feature>.md` produced by example mapping:
-   rules (R1, R2, ...), examples per rule (R1-E1, ...), open questions.
+   rules (R1, R2, ...), examples per rule (R1-E1, ...), decisions (D1, ...), open questions (Q1, ...).
+   - **IDs are unique across all specs** in `doc/spec/`: R, D and Q numbering continues from the highest ID in any
+     existing spec (e.g. if the highest IDs in `doc/spec/` are R8, D26 and no Q, a new spec starts at R9, D27, Q1).
+     Contract example keys and test names use these IDs unchanged, so an ID alone identifies its feature.
 2. **Acceptance tests first (outer loop)**: derive from the spec examples and the API contract.
-   - Location `src/test/java/com/example/fundtransfer/acceptance/`, class names end with `AcceptanceIT`.
+   - Location `src/test/java/com/example/fundtransfer/acceptance/`.
+   - Spec examples: one class per feature, `<Feature>AcceptanceIT`, where `<Feature>` is the feature slug in
+     PascalCase (`transfer-funds` -> `TransferFundsAcceptanceIT`, `reverse-transfer` -> `ReverseTransferAcceptanceIT`).
+   - Contract-level examples: in `<GeneratedInterface>ContractIT`, named after the generated API interface they
+     exercise (`TransfersApi` -> `TransfersApiContractIT`); a new generated interface gets its own class.
+   - The clock is reset before each test to the "current date/time" of the reference data of the spec the class
+     tests, never to a value shared by all classes.
    - Real HTTP against the running app (`@SpringBootTest(webEnvironment = RANDOM_PORT)`) and H2.
-   - Every test method name or `@DisplayName` references its example ID (e.g. `R2-E1`).
+   - Every test method name or `@DisplayName` references its example ID (e.g. `R2-E1`). A test of a contract
+     decision references its A-ID, plus the contract example key if one exists
+     (e.g. `@DisplayName("A9, A14 / CONTRACT over-long-amount: ...")`, or `"A3, A14: ..."` without an example).
    - The acceptance driver uses `SimpleClientHttpRequestFactory`; do not switch to the JDK client: through
      `JdkClientHttpRequestFactory` some POSTs sent their headers but not their body (20 stalls in 4000 probe POSTs;
      0 in 4000 with `SimpleClientHttpRequestFactory` or raw `java.net.http`), so the server waited 60 s and
@@ -62,7 +78,8 @@ Dependency rules (enforced by ArchUnit tests):
    - Application service tests: in-memory fakes for out ports (prefer fakes over Mockito).
    - Port contract tests (`*RepositoryContract`) are inherited by the JPA adapter tests and run without a test
      transaction, so every call commits and reads hit H2; do not add `@Transactional`.
-4. An acceptance test turns green only when all its inner-loop work is done.
+4. An acceptance test turns green only when all its inner-loop work is done. Red acceptance tests are not committed
+   alone: they are committed together with the implementation that makes them green.
 5. A failing test must fail for the right reason (assertion or missing behaviour), not a typo.
 
 **Never write production code without a failing test that requires it.**
