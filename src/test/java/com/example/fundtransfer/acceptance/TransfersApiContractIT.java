@@ -26,7 +26,7 @@ import org.springframework.http.MediaType;
  * spec's reference accounts.
  */
 @DisplayName("Transfer API contract")
-class TransferApiContractIT extends AcceptanceTestBase {
+class TransfersApiContractIT extends AcceptanceTestBase {
 
     /** Spec reference data: balances before any transfer. */
     private static final Map<String, String> REFERENCE_BALANCES = Map.of(

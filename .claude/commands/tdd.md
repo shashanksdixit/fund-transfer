@@ -10,8 +10,8 @@ Target acceptance example: $ARGUMENTS
 Acceptance tests live in `src/test/java/com/example/fundtransfer/acceptance/` (`*AcceptanceIT`, run by Failsafe).
 Spec IDs are unique across specs (CLAUDE.md), so the example ID identifies the feature: find the spec in `doc/spec/`
 that defines it; its test class is `<Feature>AcceptanceIT` (`<Feature>` = that spec's slug in PascalCase). A
-contract-level key (no spec ID, e.g. `invalid-currency`) lives in the `*ApiContractIT` of the API interface it
-exercises (e.g. `TransferApiContractIT`).
+contract-level key (no spec ID, e.g. `invalid-currency`) lives in `<GeneratedInterface>ContractIT`, named after the
+generated API interface it exercises (e.g. `TransfersApi` -> `TransfersApiContractIT`).
 
 The acceptance test is the outer loop. Your job is to make its failure **move one layer inward**
 (or turn green) by writing production code **driven by unit tests, one test at a time**.
@@ -49,7 +49,7 @@ The acceptance test is the outer loop. Your job is to make its failure **move on
 
 ## Phase 1 - Diagnose and plan (no files changed)
 1. Run the target acceptance test:
-   `./mvnw verify -Dit.test=<Feature>AcceptanceIT` (or the `*ApiContractIT` above; narrow further to the target
+   `./mvnw verify -Dit.test=<Feature>AcceptanceIT` (or the `<GeneratedInterface>ContractIT` above; narrow further to the target
    method if possible)
    and report the **current failure** (first relevant lines) and **which layer** it points to
    (compile / wiring / web adapter / application / domain / persistence).

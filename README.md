@@ -12,7 +12,8 @@ same bank), how to work with Claude Code using:
 - **Hexagonal architecture** (ports and adapters), enforced by ArchUnit tests.
 
 It is **not production software**. Following the process matters more here than delivering features
-(see [CLAUDE.md](CLAUDE.md)). There is one feature, `transfer-funds`, and one endpoint, `POST /transfers`.
+(see [CLAUDE.md](CLAUDE.md)). Its first feature is `transfer-funds` (`POST /transfers`); the agreed specs are in
+[doc/spec/](doc/spec/) and the operations in the contract.
 
 ## 2. Tech stack
 
@@ -38,22 +39,25 @@ Versions are taken from [pom.xml](pom.xml) and [.mvn/wrapper/maven-wrapper.prope
 - No Maven install needed: the wrapper downloads Maven 3.10.0.
 - Commands below are for Git Bash (the shell this project is developed in). In `cmd`/PowerShell use `mvnw.cmd`.
 - For contract changes only (see [Contract governance](#contract-governance-spectral)):
-  - **Node.js**, for `npx`. Spectral is not installed: `npx -y` fetches `@stoplight/spectral-cli@6.17.1`, the
-    version pinned in [scripts/check-contract.sh](scripts/check-contract.sh).
-  - **oasdiff**, as a native binary (no Docker). The repository pins no oasdiff version; `gh release download`
-    without a tag takes the latest release.
+  - **Node.js**, for `node` and `npx`. Spectral is not installed: `npx -y` fetches the Spectral CLI version pinned
+    in [scripts/check-contract.sh](scripts/check-contract.sh) (`SPECTRAL_PKG`).
+  - The OWASP ruleset that [.spectral.yaml](.spectral.yaml) extends is JavaScript loaded from the network (unpkg)
+    at lint time: its version is pinned in the URL, but there is no integrity check, and linting needs network access.
+  - **oasdiff**, as a native binary (no Docker), in the version the script is tested with (`OASDIFF_TESTED` in
+    [scripts/check-contract.sh](scripts/check-contract.sh); another version only prints a warning). The commands
+    below install v1.40.0; if `OASDIFF_TESTED` names another version, use that tag.
 
     Windows (Git Bash), with the GitHub CLI `gh`; `~/bin` must be on the `PATH` (check with `which oasdiff`):
 
     ```bash
     mkdir -p ~/bin && cd ~/bin
-    gh release download -R oasdiff/oasdiff -p '*_windows_amd64.tar.gz' -p checksums.txt
-    sha256sum -c --ignore-missing checksums.txt     # must print "oasdiff_<version>_windows_amd64.tar.gz: OK"
-    tar -xzf oasdiff_*_windows_amd64.tar.gz          # oasdiff.exe and LICENSE
-    oasdiff --version
+    gh release download v1.40.0 -R oasdiff/oasdiff -p '*_windows_amd64.tar.gz' -p checksums.txt
+    sha256sum -c --ignore-missing checksums.txt     # must print "oasdiff_1.40.0_windows_amd64.tar.gz: OK"
+    tar -xzf oasdiff_1.40.0_windows_amd64.tar.gz     # oasdiff.exe and LICENSE
+    oasdiff --version                                # oasdiff version 1.40.0
     ```
 
-    macOS: `brew install oasdiff`.
+    macOS: `brew install oasdiff` installs the latest release; check `oasdiff --version` against `OASDIFF_TESTED`.
 
 ### Build and test
 
@@ -79,7 +83,9 @@ scripts/check-contract.sh --strict     # an oasdiff ERR is fatal too
 ```
 
 Exit codes: 0 = Spectral clean (oasdiff findings reported), 1 = Spectral errors, 2 = `--strict` and an oasdiff
-ERR, 3 = usage or environment problem (missing `npx`/`oasdiff`, unknown base ref).
+ERR, 3 = usage or environment problem (missing `node`/`npx`/`oasdiff`, unknown base ref). Spectral and oasdiff
+findings are counted from their JSON reports. The summary also lists Spectral findings per rule, base -> working
+tree (when the base has a `.spectral.yaml`).
 
 The script lints the repository file, not a copy (the overrides in `.spectral.yaml` match the repository path), and
 diffs against a temporary copy of the base outside the repository. Spectral must report 0 errors; its warnings are
@@ -145,7 +151,8 @@ src/main/java/com/example/fundtransfer/
                                 TransactionalTransferFundsUseCase, RetryingTransferFundsUseCase
 
 src/test/java/com/example/fundtransfer/
-├── acceptance/                 TransferFundsAcceptanceIT, TransferApiContractIT
+├── acceptance/                 <Feature>AcceptanceIT (e.g. TransferFundsAcceptanceIT),
+│                               <GeneratedInterface>ContractIT (e.g. TransfersApiContractIT)
 │   └── support/                AcceptanceTestBase, drivers, TestClock, FaultInjectingTransferRepository, ...
 ├── architecture/               HexagonalArchitectureTest (ArchUnit)
 ├── domain/                     plain JUnit tests
@@ -240,8 +247,8 @@ optimistic-locking failure or a duplicate request id), and exposes that as the s
 
 1. **Spec** — example mapping produces `doc/spec/<feature>.md`: rules (R1, R2, ...), examples (R1-E1, ...),
    rejection reasons, decisions (D1, ...), open questions. Humans agree it (`Status: Agreed`). R, D and Q IDs are
-   **unique across all specs**: a new spec continues after the highest existing ID (after transfer-funds: R9, D27,
-   Q1), so example keys, test names and `/tdd` arguments identify their feature without a prefix.
+   **unique across all specs**: a new spec continues after the highest existing ID (e.g. after R8, D26 and no Q:
+   R9, D27, Q1), so example keys, test names and `/tdd` arguments identify their feature without a prefix.
 2. **Contract** — `src/main/resources/openapi/fund-transfer-api.yaml`, with design decisions (A1, ...), a
    mapping table (reason → HTTP status → `code`) and named examples whose keys are spec example IDs. The first
    feature writes it (`/api-spec`); every later feature adds to it through a proposal
@@ -257,7 +264,7 @@ rules are enforced by the domain so they are reported with their exact reason te
 ### Contract governance (Spectral)
 
 [.spectral.yaml](.spectral.yaml) extends `spectral:oas` (recommended) and the OWASP API Security 2023 ruleset
-(`@stoplight/spectral-owasp-ruleset@2.0.1`), and adds four project rules, all `error`:
+(`@stoplight/spectral-owasp-ruleset`, version pinned in its URL), and adds project rules, all `error`, for example:
 
 | Rule | Decision | Checks |
 |------|----------|--------|
@@ -271,8 +278,7 @@ Override policy (`overrides:`, each block names its reason):
   (`TransferOutcome`, `Problem`, `InvalidParam`), and the deliberately invalid examples `R8-E2-Request` and
   `invalid-currency-Request`.
 - **Temporary debt** is `warn` with its backlog item, so it stays visible in every lint run, and the block is
-  removed when the item closes: T16 (no security scheme, no 401/403) and T17 (no rate limiting, no 429). The T18
-  override was removed in 1.0.1.
+  removed when the item closes (e.g. T18's override was removed in 1.0.1). `.spectral.yaml` names the open ones.
 
 Every contract edit must lint with 0 errors ([CLAUDE.md](CLAUDE.md#api-first-rules)); a failing rule is fixed in the
 contract, never by weakening the ruleset.
@@ -296,17 +302,19 @@ that works today:
 - **Acceptance tests** (`src/test/java/com/example/fundtransfer/acceptance/`) call the real app over HTTP
   (`@SpringBootTest(webEnvironment = RANDOM_PORT)`, H2), assert on raw JSON (never on generated DTOs), and take
   expected values from the spec and contract, never from the code. Each method references its example ID, e.g.
-  `@DisplayName("R7-E1: ...")`. Spec examples live in `<Feature>AcceptanceIT` (the slug in PascalCase:
-  `TransferFundsAcceptanceIT`), contract-level examples in the `*ApiContractIT` of the generated API interface
-  they exercise (`TransfersApi` → `TransferApiContractIT`). Before each test `AcceptanceTestBase` empties the
-  database (`DatabaseCleaner`) and resets `TestClock` (the `@Primary` `java.time.Clock`) to the current time of
-  the spec the class tests. The rule is that the value comes from the test class; today the harness still holds
-  the transfer-funds value (`TestClock.SPEC_NOW`), and the first `/atdd` for a second feature moves it.
+  `@DisplayName("R7-E1: ...")`; a test of a contract decision references its A-ID, plus the example key if one
+  exists (`"A9, A14 / CONTRACT over-long-amount: ..."`). Spec examples live in `<Feature>AcceptanceIT` (the slug in
+  PascalCase: `TransferFundsAcceptanceIT`), contract-level examples in `<GeneratedInterface>ContractIT`, named
+  after the generated API interface they exercise (`TransfersApi` → `TransfersApiContractIT`). Before each test
+  `AcceptanceTestBase` empties the database (`DatabaseCleaner`) and resets `TestClock` (the `@Primary`
+  `java.time.Clock`) to the current time of the spec the class tests; the value comes from the test class, never
+  from the shared harness (known gaps are in [doc/backlog.md](doc/backlog.md)).
 - **Unit tests**, strictly one at a time: write one failing test → run it and show the failure → minimum code →
   run tests → refactor. Domain tests are plain JUnit; service tests use in-memory fakes; the persistence
   adapter uses a JPA slice on H2; the web adapter a Spring MVC slice.
 - An acceptance test turns green only when all its inner-loop work is done. A test must fail for the right
-  reason (missing behaviour), not because of a typo.
+  reason (missing behaviour), not because of a typo. Red acceptance tests are not committed alone: they are
+  committed together with the implementation that makes them green.
 
 ```mermaid
 flowchart TD
@@ -391,7 +399,7 @@ File: [api-spec.md](.claude/commands/api-spec.md). Tools: Read, Glob, Grep, Writ
      examples without a contract example, and stops.
 - **Writes**, depending on whether the contract exists:
   - **new contract:** `src/main/resources/openapi/fund-transfer-api.yaml` (OpenAPI 3.0.3, version `1.0.0`). The
-    command has no shell, so it tells you to run the Spectral lint;
+    command has no shell, so it tells you to run `scripts/check-contract.sh`;
   - **existing contract:** only `doc/api/proposals/<slug>.md` (A-decisions, mapping-table rows, YAML fragments per
     insertion point, named examples, expected classification). It **never edits an existing contract**; the next
     step is `/contract-change <slug> apply doc/api/proposals/<slug>.md`.
@@ -419,10 +427,11 @@ File: [contract-change.md](.claude/commands/contract-change.md). Tools: Read, Gl
      YAML incl. `info.version`, the prediction (additive or breaking, version bump, generated-code and runtime
      effect), affected tests with `file:line`, expected Spectral effect. **MAJOR stops here.** Otherwise
      → **you reply `go`** (you may edit the proposal or approve an exact spec edit).
-  2. Apply and check: baseline (contract at `git merge-base HEAD main`, Spectral before, generated sources
-     before), edit, Spectral with 0 errors, `oasdiff breaking --fail-on ERR` and `oasdiff changelog` against the
-     baseline. **If oasdiff reports breaking where Phase 1 predicted additive or PATCH, it stops** and explains both
-     views → **you reply `accept <classification>: <reason>`** (the reason goes into the changelog verbatim) or
+  2. Apply and check: baseline (`scripts/check-contract.sh` against `git merge-base HEAD main`: Spectral and
+     oasdiff before; generated sources before), edit, `scripts/check-contract.sh` again (Spectral with 0 errors,
+     oasdiff breaking and changelog). Only findings that are new compared with the baseline come from this change.
+     **If oasdiff reports a new breaking finding where Phase 1 predicted additive or PATCH, it stops** and explains
+     both views → **you reply `accept <classification>: <reason>`** (the reason goes into the changelog verbatim) or
      `stop`. Then `./mvnw -q compile` and a diff of the generated Java sources (the generator's
      `.openapi-generator/` checksum is ignored). **If a generated source differs from the Phase 1 prediction, it
      stops** in the same way → `accept generated: <reason>` or `stop`. Then the changelog entry (with a
@@ -484,11 +493,11 @@ File: [atdd.md](.claude/commands/atdd.md). Tools: Read, Glob, Grep, Write, Edit,
   3. Write tests, run them, classify each as RIGHT REASON / WRONG REASON (fixed in test code and re-run) /
      GREEN ON ARRIVAL (canary). Stops when every selected test is red for the right reason.
 - **Test classes:** spec examples go into `<Feature>AcceptanceIT` (slug in PascalCase), contract-level examples
-  into the `*ApiContractIT` of the API interface they exercise. `TestClock` is reset to the current time of the
-  spec the class tests.
+  into `<GeneratedInterface>ContractIT` (`TransfersApi` → `TransfersApiContractIT`). `TestClock` is reset to the
+  current time of the spec the class tests.
 - **Writes:** acceptance tests and test support code only. Never production code, the spec or the contract;
   never `@Disabled`. The final report lists the production types/beans the failures ask for — the input for
-  `/tdd`.
+  `/tdd`. The red tests are committed later, together with the implementation `/tdd` writes.
 
 ```text
 /atdd transfer-funds R7-E1
@@ -507,7 +516,7 @@ File: [tdd.md](.claude/commands/tdd.md). Tools: Read, Glob, Grep, Write, Edit, B
   T10 (commit `91228ea`). Claude interprets such text; the command file gives it no special meaning.
 - **Phases:**
   1. Diagnose and plan: finds the spec that defines the example ID (IDs are unique across specs) and runs
-     `./mvnw verify -Dit.test=<Feature>AcceptanceIT` (or the `*ApiContractIT` for a contract-level key; narrowed
+     `./mvnw verify -Dit.test=<Feature>AcceptanceIT` (or the `<GeneratedInterface>ContractIT` for a contract-level key; narrowed
      if possible), reports
      the current failure and the layer it points to, proposes a test list for **this failure only**
      → **you reply `go`** (you may edit the list first).
@@ -579,18 +588,18 @@ The developer runs the commands, answers at each stop and commits; Claude never 
 | 3 | `/api-spec <slug>` | Summary | confirm |
 | | | Design decisions A<k>..A<n> + mapping table | accept / change each |
 | | | Complete YAML (first feature) or proposal `doc/api/proposals/<slug>.md` (later features) | `write` |
-| 4 | first feature: `./mvnw compile` and the Spectral lint; later features: `/contract-change <slug> apply doc/api/proposals/<slug>.md` | first: — ; later: the `/contract-change` stops | generated interfaces/DTOs exist; commit the contract (and the proposal) |
+| 4 | first feature: `./mvnw compile` and `scripts/check-contract.sh`; later features: `/contract-change <slug> apply doc/api/proposals/<slug>.md` | first: — ; later: the `/contract-change` stops | generated interfaces/DTOs exist; commit the contract (and the proposal) |
 | 5 | `/atdd <slug> R<k>` | Analysis | confirm |
 | | | Plan (files, harness, ports) | `go` (approve any `pom.xml` change explicitly) |
-| | | Tests red for the right reason + list of missing production types | commit the tests |
+| | | Tests red for the right reason + list of missing production types | do not commit yet: red tests are committed with their implementation |
 | 6 | `/tdd R<k>-E1` | Current failure + test list | `go` (edit the list if needed) |
 | | | MOVED INWARD (new failure) | `/tdd R<k>-E1` again |
-| | | GREEN | commit (using the suggested messages) |
+| | | GREEN | `./mvnw verify`, then commit the acceptance tests and the implementation together (suggested messages) |
 | 7 | repeat 5–6 for each rule, and `/atdd <slug> contract` for contract-level examples | | |
 | 8 | `/review main` | Verdict + findings | fix findings in new `/tdd` runs or tasks, re-run `/review main` |
 | 9 | *(developer)* | — | `./mvnw verify` green, update `doc/backlog.md`, push and open the PR (no command for this in the repo) |
 
-`<k>` is the first free rule number: 1 for the first feature, 9 for the feature after transfer-funds. `/tdd` finds
+`<k>` is the first free rule number: 1 for the first feature, otherwise the highest R in `doc/spec/` plus one. `/tdd` finds
 the feature from the example ID and runs that feature's `<Feature>AcceptanceIT`.
 
 ### Changing the published contract
@@ -601,7 +610,7 @@ named a field twice when it broke two constraints):
 | Step | You type | Result |
 |------|----------|--------|
 | 1 | `/contract-change transfer-funds T19 ...` | 1.0.2: A14 guarantees each request field at most once, example `over-long-amount-Problem`; commit `481ccc8` |
-| 2 | `/atdd transfer-funds contract` | contract acceptance tests in `TransferApiContractIT` (over-long `amount`, `requestId`, `sourceAccountId`), red for the right reason |
+| 2 | `/atdd transfer-funds contract` | contract acceptance tests in `TransferApiContractIT` (since renamed `TransfersApiContractIT`; over-long `amount`, `requestId`, `sourceAccountId`), red for the right reason |
 | 3 | `/tdd ...` | `FieldViolationsTest`, `TransferControllerTest` → `FieldViolations` (one entry per field, chosen by constraint code, sorted by field name); acceptance tests green, T18/T19 rows removed from the backlog; commit `cf1dab2` |
 | 4 | `/review main` | verdict + findings |
 
@@ -614,15 +623,15 @@ chain ends after step 1.
 |----------|---------|
 | [CLAUDE.md](CLAUDE.md) | Project rules for Claude Code and humans: tech stack, commands, package layout, dependency rules, API-first rules, ATDD/TDD workflow, coding conventions, and the boundaries where Claude must ask first (dependencies, specs, contract, test expectations, commits). Loaded automatically by Claude Code. |
 | [doc/spec/transfer-funds.md](doc/spec/transfer-funds.md) | The agreed spec (Status: Agreed) from example mapping: story, scope, glossary, reference data, rules R1–R8 with examples, rejection reasons (exact texts), decisions, open questions. Edited by humans only. |
-| [doc/backlog.md](doc/backlog.md) | Technical backlog of known gaps (`T<n>`), each naming the test that should drive it. An item is removed only when a test covers it. Currently open: T13 (unexplained flaky build failure), T15 (framework 415/405 responses are not Problem Details), T16 (no security scheme, 401/403), T17 (no rate limiting, 429). |
-| [src/main/resources/openapi/fund-transfer-api.yaml](src/main/resources/openapi/fund-transfer-api.yaml) | The API contract (its version is `info.version` in the file) and single source of truth for the API: design decisions A1–A18 and the rejection mapping in `info.description`, schemas, and named examples keyed by spec example IDs (plus contract-level `invalid-currency`, `malformed-json`, `internal-error`, `over-long-amount`). Changes need approval. |
+| [doc/backlog.md](doc/backlog.md) | Technical backlog of known gaps (`T<n>`), each naming the test that should drive it. An item is removed only when a test covers it. The open items are the rows of the file. |
+| [src/main/resources/openapi/fund-transfer-api.yaml](src/main/resources/openapi/fund-transfer-api.yaml) | The API contract (its version is `info.version` in the file) and single source of truth for the API: design decisions (A-IDs) and the rejection mapping in `info.description`, schemas, and named examples keyed by spec example IDs (plus the contract-level keys listed in `info.description`). Changes need approval. |
 | [doc/api/changelog.md](doc/api/changelog.md) | The contract's history, newest first: per version the change, MAJOR/MINOR/PATCH classification, Phase 1 prediction, oasdiff result, decision and backlog item. Written by `/contract-change`. |
-| `doc/api/proposals/<slug>.md` | API design of a feature added to the existing contract: A-decisions, mapping rows, YAML fragments, named examples. Written by `/api-spec`, applied by `/contract-change <slug> apply ...`. None yet. |
-| [.spectral.yaml](.spectral.yaml) | Spectral ruleset for the contract: `spectral:oas`, OWASP 2023, four project rules, overrides with reasons. Run through `scripts/check-contract.sh`. |
+| `doc/api/proposals/<slug>.md` | API design of a feature added to the existing contract: A-decisions, mapping rows, YAML fragments, named examples. Written by `/api-spec`, applied by `/contract-change <slug> apply ...`. |
+| [.spectral.yaml](.spectral.yaml) | Spectral ruleset for the contract: `spectral:oas`, OWASP 2023, project rules, overrides with reasons. Run through `scripts/check-contract.sh`. |
 | [scripts/check-contract.sh](scripts/check-contract.sh) | The contract checks: Spectral and oasdiff (breaking + changelog) against a base ref; exit codes 0/1/2/3. Used by `/contract-change` and `/review`. |
-| [.claude/commands/](.claude/commands/) | The six Claude Code commands described in section 6. |
+| [.claude/commands/](.claude/commands/) | The Claude Code commands described in section 6. |
 
-The transfer-funds rules (the next spec continues at R9):
+The transfer-funds rules (a new spec continues after the highest R in `doc/spec/`):
 
 | Rule | Summary |
 |------|---------|

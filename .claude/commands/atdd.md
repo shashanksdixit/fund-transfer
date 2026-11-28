@@ -42,9 +42,10 @@ The goal is a test that is RED for the RIGHT REASON. Making it green is the job 
     (`transfer-funds` -> `TransferFundsAcceptanceIT`, `reverse-transfer` -> `ReverseTransferAcceptanceIT`);
     one test method per example, named like `r7_e1_accepted_transfer_returns_full_outcome`, with
     `@DisplayName("R7-E1: ...")`;
-  - contract-level examples: in the `*ApiContractIT` of the generated API interface the example exercises
-    (`TransfersApi` -> `TransferApiContractIT`); an interface that has none yet gets its own class, named the same
-    way. `@DisplayName("CONTRACT invalid-currency: ...")`.
+  - contract-level examples: in `<GeneratedInterface>ContractIT`, named after the generated API interface the
+    example exercises (`TransfersApi` -> `TransfersApiContractIT`); an interface that has none yet gets its own
+    class, named the same way. `@DisplayName("CONTRACT invalid-currency: ...")`; a test of a contract decision
+    also names its A-ID (CLAUDE.md).
 - Never `@Disabled`, never mock production code, never edit production code, the spec or the contract.
 - Any change to `pom.xml` needs my explicit approval in this conversation.
 

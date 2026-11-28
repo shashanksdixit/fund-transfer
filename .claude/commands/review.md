@@ -37,7 +37,8 @@ For every point, look for concrete evidence in the diff. Skip a point only if no
   the highest ID of its kind. A collision is a BLOCKER (contract example keys and test names would become
   ambiguous).
 - Test classes follow the naming in CLAUDE.md: `<Feature>AcceptanceIT` (slug in PascalCase) for spec examples,
-  the `*ApiContractIT` of the exercised API interface for contract-level examples.
+  `<GeneratedInterface>ContractIT` (e.g. `TransfersApi` -> `TransfersApiContractIT`) for contract-level examples;
+  a test of a contract decision references its A-ID, plus the example key if one exists.
 - No behaviour exists that no spec example or decision asks for.
 
 **B. Contract conformance (API-first)**
@@ -75,8 +76,12 @@ For every point, look for concrete evidence in the diff. Skip a point only if no
 **G. Build health**
 - Run `./mvnw verify` once and report unit and acceptance test counts. A red build is a BLOCKER.
 - If the diff touches `src/main/resources/openapi/fund-transfer-api.yaml` or `.spectral.yaml`, run
-  `scripts/check-contract.sh <base>` once and report its summary.
+  `scripts/check-contract.sh $(git merge-base HEAD <base>)` once (the merge base, the same base as the reviewed
+  diff, not the tip of `<base>`) and report its summary.
   - A Spectral error (exit 1) is a BLOCKER.
+  - Compare Spectral warnings **per rule** with the base (the summary's "Spectral per rule (base -> working tree)"
+    lines), not only the total: a rule whose count rises is a finding (MINOR) unless the diff adds a backlog
+    override for it with a reason; a rule whose count falls is mentioned under "What is good".
   - Every oasdiff ERR must have a matching accepted decision in `doc/api/changelog.md`: an entry whose **oasdiff**
     line names the same rule id for the same property, and whose **Decision** is "accepted by the developer" (or
     "as predicted" with that ERR in its **Prediction**). An ERR without one is a BLOCKER.

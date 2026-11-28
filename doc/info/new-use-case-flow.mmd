@@ -8,17 +8,17 @@ flowchart TD
     start(["New use case"]):::human
 
     S0["0 · Prepare<br/>git switch main · git pull<br/>git switch -c feature/‹slug›"]:::human
-    N0["Note: write the use case in 2–3 sentences, without rules.<br/>Check doc/backlog.md for open items that affect it (e.g. T20)."]:::note
+    N0["Note: write the use case in 2–3 sentences, without rules.<br/>Check doc/backlog.md for open items that affect it."]:::note
 
     S1["1 · /example-map ‹slug› ‹one-line story›"]:::cmd
-    N1["Note: stops at story + scope → rules → reference data → examples →<br/>open questions → consistency check + verdict → complete file.<br/>Decide: business language only · invalid request (shape) vs business rule ·<br/>concrete boundary examples · every answer becomes a decision D.<br/>IDs continue across all specs (after transfer-funds: R9, D27, Q1)."]:::note
+    N1["Note: stops at story + scope → rules → reference data → examples →<br/>open questions → consistency check + verdict → complete file.<br/>Decide: business language only · invalid request (shape) vs business rule ·<br/>concrete boundary examples · every answer becomes a decision D.<br/>IDs continue across all specs (e.g. after R8, D26, no Q: R9, D27, Q1)."]:::note
     D1{"Verdict READY?"}:::decision
     W1["Reply: write<br/>→ doc/spec/‹slug›.md (Status: Draft)"]:::out
 
     S2["2 · Product owner agrees<br/>sets Status: Agreed in the spec<br/>commit: docs(spec) ‹slug› agreed"]:::human
 
     S3["3 · /api-spec ‹slug›<br/>existing contract → designs a proposal only"]:::cmd
-    N3["Note: stops at summary → design decisions (A19 …) + mapping table → proposal.<br/>Decide: reuse existing A-decisions (A16 errors, id formats) ·<br/>the contract checks shape only · one status code and code per reason ·<br/>expected classification: MINOR for a new operation."]:::note
+    N3["Note: stops at summary → design decisions (next free A-ID …) + mapping table → proposal.<br/>Decide: reuse existing A-decisions (A16 errors, id formats) ·<br/>the contract checks shape only · one status code and code per reason ·<br/>expected classification: MINOR for a new operation."]:::note
     TAG{"Tag of the new operation?"}:::decision
     TAGN["Note: new tag → new generated interface + own controller → build stays green.<br/>Same tag → TransfersApi gains a method → TransferController stops compiling<br/>(no default methods) → commit the contract together with the implementation."]:::note
     W3["Reply: write<br/>→ doc/api/proposals/‹slug›.md<br/>(Status: Approved, contract base version)<br/>commit the proposal"]:::out
@@ -32,12 +32,12 @@ flowchart TD
     A4b["Reply: accept generated: ‹reason›<br/>or stop"]:::human
     W4["→ contract 1.x.0 + entry in doc/api/changelog.md<br/>./mvnw verify → commit (only if the build is green)"]:::out
 
-    S5["5 · /atdd ‹slug› R9<br/>(once also: /atdd ‹slug› contract)"]:::cmd
-    N5["Note: stops at analysis → plan (reply go) → result.<br/>Decide: Given state built through the API · expected values from spec + contract ·<br/>harness changes (new driver, clock from this spec: T20) ·<br/>approve any pom.xml change explicitly. RED tests are not committed alone."]:::note
+    S5["5 · /atdd ‹slug› R‹k›<br/>(R‹k› = the feature's first rule)<br/>(once also: /atdd ‹slug› contract)"]:::cmd
+    N5["Note: stops at analysis → plan (reply go) → result.<br/>Decide: Given state built through the API · expected values from spec + contract ·<br/>harness changes (new driver, clock from this spec) ·<br/>approve any pom.xml change explicitly. RED tests are not committed alone:<br/>they are committed with the implementation that makes them green."]:::note
     R5{"RED for the right reason?"}:::decision
     CAN["Note: green on arrival → canary:<br/>change one expected value, see it fail, restore byte-for-byte."]:::note
 
-    S6["6 · /tdd R9-E1"]:::cmd
+    S6["6 · /tdd R‹k›-E1"]:::cmd
     N6["Note: stops at diagnosis + test list → reply go.<br/>Cycles RED → GREEN → REFACTOR · production canaries for green-on-arrival tests ·<br/>never change a test expectation to get green · Claude never commits."]:::note
     R6{"Acceptance test now?"}:::decision
     W6["./mvnw verify → commit<br/>(acceptance tests + production code together)"]:::out

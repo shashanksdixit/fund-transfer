@@ -105,10 +105,13 @@ Then list the files Phase 2 will change and ask me to reply `go` (I may edit the
    proposal, stop and ask.
 4. **oasdiff:**
    from the same run, its oasdiff sections against the merge base:
-   - `breaking --fail-on ERR` (report every ERR and WARN line and the counts in the summary);
+   - `breaking` (report every ERR and WARN line and the counts in the summary);
    - `changelog`.
-   Compare with the Phase 1 prediction. **If oasdiff reports breaking (ERR, or a WARN that matches a breaking
-   category) where Phase 1 predicted additive or PATCH, STOP.** Explain both views: what oasdiff detected
+   Compare with the step-1 baseline first: only an ERR or WARN that is **new** (a rule id and property not already
+   in the baseline) comes from this change; findings already in the baseline were decided by an earlier entry and
+   are reported as "already accepted there". Then compare the new findings with the Phase 1 prediction. **If
+   oasdiff reports a new breaking finding (ERR, or a WARN that matches a breaking category) where Phase 1 predicted
+   additive or PATCH, STOP.** Explain both views: what oasdiff detected
    (a structural rule) and why Phase 1 judged that no working client can notice it (or that it was wrong).
    I decide; wait for `accept <classification>: <reason>` or `stop`. The reason goes into the changelog verbatim.
    On `stop`, leave the working tree as it is and list the files this run changed.

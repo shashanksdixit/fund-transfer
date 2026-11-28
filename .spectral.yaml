@@ -24,9 +24,9 @@ rules:
   # b) A16 + A18: errors are RFC 9457 Problem Details.
   ft-a16-error-is-problem-json:
     description: >-
-      A16/A18 - every 4xx/5xx response has application/problem+json content whose schema references
-      #/components/schemas/Problem. Responses defined in components.responses are not checked (the rule runs
-      on the unresolved document and only looks at responses declared inline under paths).
+      A16/A18 - every 4xx/5xx response under paths is declared inline, with application/problem+json content
+      whose schema is a $ref to #/components/schemas/Problem. The rule runs on the unresolved document, so a
+      response written as a $ref to components.responses has no inline content and fails.
     message: 'A16: {{error}}'
     severity: error
     resolved: false

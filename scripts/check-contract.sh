@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Contract checks: the single source for linting and diffing the OpenAPI contract.
 #   1. Spectral on the repository file with .spectral.yaml (errors are fatal).
-#   2. oasdiff "breaking --fail-on ERR" and "changelog" against a base git ref
+#   2. oasdiff "breaking" and "changelog" against a base git ref
 #      (default: git merge-base HEAD main), using a temporary copy outside the repository.
+#      ERR/WARN are counted from "oasdiff breaking --format json" (level 3 = ERR, 2 = WARN), not from its text.
 #
 # Usage: scripts/check-contract.sh [--strict] [<base-ref>]
 #   --strict    an oasdiff ERR is fatal too (exit 2)
@@ -12,10 +13,11 @@
 #   0  Spectral reports 0 errors (oasdiff findings, if any, are reported only)
 #   1  Spectral reports errors (wins over 2; oasdiff still runs and reports)
 #   2  --strict and oasdiff reports at least one ERR (Spectral clean)
-#   3  usage or environment problem: unknown option, not a git repository, npx or oasdiff missing,
+#   3  usage or environment problem: unknown option, not a git repository, node, npx or oasdiff missing,
 #      unknown base ref, contract or ruleset missing, or a tool failed without a result
 #
 # Runs in Git Bash on Windows and on Linux. No Docker.
+# Tested with the oasdiff version in OASDIFF_TESTED (below); another version only prints a warning.
 
 set -uo pipefail   # no -e: every step reports, then one exit code at the end
 
@@ -23,10 +25,11 @@ set -uo pipefail   # no -e: every step reports, then one exit code at the end
 CONTRACT=src/main/resources/openapi/fund-transfer-api.yaml
 RULESET=.spectral.yaml
 SPECTRAL_PKG=@stoplight/spectral-cli@6.17.1
+OASDIFF_TESTED=1.40.0
 README_INSTALL="README.md, section 3 'Quick start' > 'Prerequisites'"
 
 usage() {
-  sed -n '7,9p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '/^# Usage:/,/^#   <base-ref>/p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 die() {   # die <message>: environment or usage problem
@@ -53,6 +56,7 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git repos
 cd "$root" || die "cannot cd to repository root '$root'"
 
 missing=()
+command -v node    >/dev/null 2>&1 || missing+=("node (Node.js)")
 command -v npx     >/dev/null 2>&1 || missing+=("npx (Node.js)")
 command -v oasdiff >/dev/null 2>&1 || missing+=("oasdiff")
 if [ ${#missing[@]} -gt 0 ]; then
@@ -60,6 +64,12 @@ if [ ${#missing[@]} -gt 0 ]; then
   for m in "${missing[@]}"; do echo "  - $m" >&2; done
   echo "Install them as described in $README_INSTALL." >&2
   exit 3
+fi
+
+oasdiff_version=$(oasdiff --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
+if [ "$oasdiff_version" != "$OASDIFF_TESTED" ]; then
+  echo "warning: oasdiff ${oasdiff_version:-(unknown version)} found, this script is tested with $OASDIFF_TESTED;" >&2
+  echo "         install that version as described in $README_INSTALL." >&2
 fi
 
 [ -f "$CONTRACT" ] || die "contract not found: $CONTRACT"
@@ -94,48 +104,74 @@ else
 fi
 
 # --- Spectral --------------------------------------------------------------------------------------------------
+# spectral_lint <dir> <json>: lints $CONTRACT with $RULESET as found under <dir>; prints the stylish report and
+# writes the JSON report (an array of results, "severity" 0 = error, 1 = warning) to <json>.
+spectral_lint() {
+  (cd "$1" && npx -y "$SPECTRAL_PKG" lint "$CONTRACT" --ruleset "$RULESET" -f stylish -f json --output.json "$2" 2>&1)
+}
+
+# per_rule <json> [<base-json>]: one line per rule with warnings or errors, "<severity> <rule> <base> -> <now>".
+per_rule() {
+  node -e '
+    const fs = require("fs");
+    const read = (f) => { const a = JSON.parse(fs.readFileSync(f, "utf8")); if (!Array.isArray(a)) throw new Error(f + ": not a JSON array"); return a; };
+    const tally = (results) => { const m = new Map(); for (const r of results) if (r.severity <= 1) { const k = (r.severity === 0 ? "error" : "warn") + " " + r.code; m.set(k, (m.get(k) || 0) + 1); } return m; };
+    const now = tally(read(process.argv[1]));
+    const base = process.argv[2] ? tally(read(process.argv[2])) : null;
+    for (const k of [...new Set([...(base ? base.keys() : []), ...now.keys()])].sort())
+      console.log(k + "  " + (base ? (base.get(k) || 0) : "n/a") + " -> " + (now.get(k) || 0));
+  ' "$@"
+}
+
 # On the repository file, not a copy: the overrides in .spectral.yaml match the repository path.
 echo "== Spectral ($SPECTRAL_PKG, $RULESET) =="
-spectral_out=$(npx -y "$SPECTRAL_PKG" lint "$CONTRACT" --ruleset "$RULESET" 2>&1)
+spectral_lint "$root" "$tmp/spectral.json"
 spectral_rc=$?
-echo "$spectral_out"
+[ -s "$tmp/spectral.json" ] || die "Spectral failed (exit $spectral_rc) without a result; see its output above"
+counts=$(node -e '
+  const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+  if (!Array.isArray(a)) throw new Error("not a JSON array");
+  console.log(a.filter((r) => r.severity === 0).length + " " + a.filter((r) => r.severity === 1).length);
+' "$tmp/spectral.json" 2>&1) || die "cannot read the Spectral JSON report: $counts"
+read -r spectral_errors spectral_warnings <<< "$counts"
 
-# Summary line, e.g. "✖ 9 problems (0 errors, 9 warnings, 0 infos, 0 hints)".
-summary=$(echo "$spectral_out" | grep -E '[0-9]+ problems? \(' | tail -n 1)
-if [ -n "$summary" ]; then
-  spectral_errors=$(echo "$summary"   | grep -oE '[0-9]+ errors?'   | grep -oE '[0-9]+')
-  spectral_warnings=$(echo "$summary" | grep -oE '[0-9]+ warnings?' | grep -oE '[0-9]+')
-elif [ $spectral_rc -eq 0 ]; then
-  # Without findings Spectral prints "No results with a severity of 'error' found!" and no summary line:
-  # exit 0 without a summary line means 0 errors, 0 warnings.
-  spectral_errors=0
-  spectral_warnings=0
-else
-  die "Spectral failed (exit $spectral_rc) without a result; see its output above"
+# The same lint at the base (its own contract and ruleset, extracted outside the repository), for the per-rule
+# comparison in the summary. Informational only: a base that cannot be linted is reported, never fatal.
+base_lint="none"
+if $have_base && git cat-file -e "$base_sha:$RULESET" 2>/dev/null; then
+  mkdir -p "$tmp/base-tree/$(dirname "$CONTRACT")"
+  cp "$tmp/base.yaml" "$tmp/base-tree/$CONTRACT"
+  git show "$base_sha:$RULESET" > "$tmp/base-tree/$RULESET"
+  spectral_lint "$tmp/base-tree" "$tmp/spectral-base.json" > /dev/null
+  [ -s "$tmp/spectral-base.json" ] && base_lint="ok" || base_lint="failed"
 fi
-spectral_errors=${spectral_errors:-0}
-spectral_warnings=${spectral_warnings:-0}
+if [ "$base_lint" = "ok" ]; then
+  per_rule_out=$(per_rule "$tmp/spectral.json" "$tmp/spectral-base.json" 2>&1)
+else
+  per_rule_out=$(per_rule "$tmp/spectral.json" 2>&1)
+fi
 
 # --- oasdiff ---------------------------------------------------------------------------------------------------
 oas_err=0
 oas_warn=0
 if $have_base; then
   echo
-  echo "== oasdiff breaking --fail-on ERR (base: $base_label $base_short, $base_version -> working tree $work_version) =="
-  breaking_out=$(oasdiff breaking "$tmp/base.yaml" "$CONTRACT" --fail-on ERR 2>&1)
+  echo "== oasdiff breaking (base: $base_label $base_short, $base_version -> working tree $work_version) =="
+  breaking_out=$(oasdiff breaking "$tmp/base.yaml" "$CONTRACT" 2>&1)
   breaking_rc=$?
-  [ -n "$breaking_out" ] && echo "$breaking_out" || echo "(no breaking changes)"
+  echo "$breaking_out"
+  [ $breaking_rc -eq 0 ] || die "oasdiff breaking failed (exit $breaking_rc); see its output above"
 
-  # Count line, e.g. "2 changes: 2 error, 0 warning, 0 info". No output means no breaking changes.
-  counts=$(echo "$breaking_out" | grep -E '^[0-9]+ changes?: ' | head -n 1)
-  if [ -n "$counts" ]; then
-    oas_err=$(echo "$counts"  | grep -oE '[0-9]+ errors?'   | grep -oE '[0-9]+')
-    oas_warn=$(echo "$counts" | grep -oE '[0-9]+ warnings?' | grep -oE '[0-9]+')
-  elif [ $breaking_rc -ne 0 ]; then
-    die "oasdiff breaking failed (exit $breaking_rc) without a result; see its output above"
-  fi
-  oas_err=${oas_err:-0}
-  oas_warn=${oas_warn:-0}
+  # Counts from the JSON report: an array of changes, each with "level" (3 = ERR, 2 = WARN, 1 = INFO); [] = none.
+  oasdiff breaking "$tmp/base.yaml" "$CONTRACT" --format json > "$tmp/breaking.json" 2> "$tmp/breaking.err" \
+    || die "oasdiff breaking --format json failed: $(cat "$tmp/breaking.err")"
+  counts=$(node -e '
+    const changes = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    if (!Array.isArray(changes)) throw new Error("not a JSON array");
+    const count = (level) => changes.filter((c) => c.level === level).length;
+    console.log(count(3) + " " + count(2));
+  ' "$tmp/breaking.json" 2>&1) || die "cannot read the oasdiff JSON report: $counts"
+  read -r oas_err oas_warn <<< "$counts"
 
   echo
   echo "== oasdiff changelog (base: $base_label $base_short) =="
@@ -165,6 +201,12 @@ fi
 echo
 echo "== Summary =="
 echo "Spectral: $spectral_errors errors, $spectral_warnings warnings"
+case "$base_lint" in
+  ok)     echo "Spectral per rule (base -> working tree):" ;;
+  failed) echo "Spectral per rule (base lint failed, working tree only):" ;;
+  *)      echo "Spectral per rule (no ruleset at base, working tree only):" ;;
+esac
+if [ -n "$per_rule_out" ]; then echo "$per_rule_out" | sed 's/^/  /'; else echo "  (no findings)"; fi
 if $have_base; then
   echo "oasdiff:  $oas_err ERR, $oas_warn WARN (breaking)"
 else

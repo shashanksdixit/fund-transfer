@@ -42,13 +42,14 @@ Newest first. Written by /contract-change.
 - **Prediction:** PATCH; oasdiff: none from this change; generated code: not recorded (backfilled 2026-11-26).
 - **oasdiff:** breaking: none from this change (against main: the 2 ERR `request-property-max-length-set` from 1.0.1,
   already accepted there); changelog against 1.0.1: 1 INFO (`api-version-changed`).
-- **Decision:** as predicted.
+- **Decision:** as predicted (classification, oasdiff); generated code not recorded (backfilled).
 - **Backlog:** T19 addressed; closes when a web slice test in `TransferControllerTest` (over-long `amount` and
   over-long `requestId` each named once) and a contract acceptance test for `over-long-amount` are green.
 
 ## 1.0.1 - 2026-11-25
 - **Change:** `maxLength` 64 on `RequestId` and `maxLength` 16 on `AccountId` (OWASP API4 string-limit), equal to the
-  caps their patterns already enforce; A3 and A5 state the limit.
+  caps their patterns already enforce; A3 and A5 state the limit. Also, unversioned in 2a4fd69: `info.contact`,
+  `servers[0].x-internal` (backfilled).
 - **Classification:** PATCH - the patterns `^[A-Za-z0-9-]{1,64}$` and `^ACC-[0-9]{4,12}$` already cap the length at
   the same values, so no request valid under 1.0.0 is rejected.
 - **Prediction:** PATCH; oasdiff: WARN `request-property-max-length-set`; generated code: not recorded (backfilled

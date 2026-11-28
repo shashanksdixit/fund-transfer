@@ -87,8 +87,9 @@ Required content:
 
 After writing, report: file path, number of paths, operations, schemas, error codes, and named examples,
 plus a list of spec examples that have NO contract example (that is allowed, but list them).
-Then stop. Do not generate code, do not touch `pom.xml`. This command has no shell: tell me to run the Spectral
-lint (command as in `.spectral.yaml`, required after every contract edit by CLAUDE.md) before I commit.
+Then stop. Do not generate code, do not touch `pom.xml`. This command has no shell: tell me to run
+`scripts/check-contract.sh` (required after every contract edit by CLAUDE.md; Spectral must report 0 errors, and
+oasdiff is skipped when the base has no contract) before I commit.
 
 ### Existing contract: proposal
 Write `doc/api/proposals/<slug>.md` with exactly this structure:
