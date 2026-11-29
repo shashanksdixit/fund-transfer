@@ -1,3 +1,27 @@
+# New use case: commands, stop points and decisions
+
+The flow for adding a feature to the fund-transfer project with the Claude Code commands.
+`‹slug›` is the feature slug (e.g. `reverse-transfer`), `R‹k›` the feature's first rule.
+R, D and Q IDs continue across all specs in `doc/spec/`, A-IDs after the highest one in the contract; the commands
+report the next free ID (e.g. after R8, D26 and no Q, a new spec starts at R9, D27, Q1).
+
+**Edit it:** this file is the single source of the diagram. Edit the `mermaid` block below and check it in the
+VS Code Markdown preview (with Mermaid support); it renders on GitHub, and you can paste the block into
+https://mermaid.live to edit it visually.
+
+## Legend
+
+| Colour | Meaning |
+|---|---|
+| Blue | a Claude Code command you type |
+| Green | a human step or a reply you give |
+| Yellow diamond | a decision at a stop point |
+| Grey | the output and the commit |
+| Dashed white | notes: what the command stops for and how to decide |
+
+## The flow
+
+```mermaid
 flowchart TD
     classDef cmd fill:#e8f0fe,stroke:#3367d6,color:#000
     classDef human fill:#e6f4ea,stroke:#188038,color:#000
@@ -8,7 +32,7 @@ flowchart TD
     start(["New use case"]):::human
 
     S0["0 · Prepare<br/>git switch main · git pull<br/>git switch -c feature/‹slug›"]:::human
-    N0["Note: write the use case in 2–3 sentences, without rules.<br/>Check doc/backlog.md for open items that affect it."]:::note
+    N0["Note: write the use case in 2–3 sentences, without rules.<br/>If doc/backlog.md exists, check it for open items that affect this feature."]:::note
 
     S1["1 · /example-map ‹slug› ‹one-line story›"]:::cmd
     N1["Note: stops at story + scope → rules → reference data → examples →<br/>open questions → consistency check + verdict → complete file.<br/>Decide: business language only · invalid request (shape) vs business rule ·<br/>concrete boundary examples · every answer becomes a decision D.<br/>IDs continue across all specs (e.g. after R8, D26, no Q: R9, D27, Q1)."]:::note
@@ -90,3 +114,33 @@ flowchart TD
     S7 -.- N7
     S7 -->|"findings handled"| S8
     S8 --> finish
+```
+
+## Your replies at the stop points
+
+| Reply | Where | Meaning |
+|---|---|---|
+| `write` | `/example-map`, `/api-spec` | write the file exactly as shown |
+| `go` | `/contract-change` (end of phase 1), `/atdd` (plan), `/tdd` (test list) | apply the approved plan |
+| `accept ‹classification›: ‹reason›` | `/contract-change` phase 2, oasdiff step | oasdiff reports a new breaking finding where the prediction said additive or PATCH; your reason goes into the changelog verbatim |
+| `accept generated: ‹reason›` | `/contract-change` phase 2, compile step | the generated Java differs from the prediction, and you judge it harmless; your reason goes into the changelog verbatim |
+| `stop` | the two `/contract-change` phase 2 stops (any other stop point too) | end the run; the working tree stays as it is and the changed files are listed |
+| a correction in your own words | any stop point | Claude revises and asks again |
+
+## Who decides what
+
+| Topic | Decided by |
+|---|---|
+| Rules, examples, scope (business) | the product owner (`/example-map`, `Status: Agreed`) |
+| Paths, status codes, A-decisions (API design) | you (`/api-spec`) |
+| MAJOR (breaking) changes | always a human: `/contract-change` stops |
+| oasdiff or generated Java differs from the prediction | you: `accept …: ‹reason›` or `stop` (`/contract-change` phase 2) |
+| Changes to `pom.xml` | you, explicitly (`/atdd` plan, `/tdd` stops and asks) |
+| Expected values in tests | the spec and the contract, never the code |
+| Commits | you, after a green `./mvnw verify`; Claude never commits |
+
+## Three rules of thumb
+
+1. **Business or shape?** Business goes into the spec (product owner); shape goes into the contract (you).
+2. **Can this prediction fail?** Ask for concrete statements: rules, levels, files, lines.
+3. **Has this test ever been red?** If not, it proves nothing until a canary was caught.
