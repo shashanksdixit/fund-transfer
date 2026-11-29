@@ -361,6 +361,20 @@ The commands are in [.claude/commands/](.claude/commands/). Type them in Claude 
 Everything after the command name is passed as `$ARGUMENTS`; the command file decides how it is read.
 Commands that "wait" end their reply and do nothing until you answer.
 
+### Which command changes the contract?
+
+| Situation | Who designs | Who changes the YAML | Typical version step |
+|-----------|-------------|----------------------|----------------------|
+| The first feature (no contract yet) | `/api-spec` | `/api-spec` writes the contract | `1.0.0` |
+| A new use case | `/api-spec` → `doc/api/proposals/<slug>.md` | `/contract-change <slug> apply doc/api/proposals/<slug>.md` | MINOR |
+| A change to what exists (a constraint, a guarantee, an example) | `/contract-change`, phase 1 | `/contract-change <slug> <description>` | usually PATCH |
+| A gap found while implementing | `/contract-change`, phase 1 | `/contract-change <slug> <description>` | depends on the change |
+
+`/api-spec` designs a new use case's API from its agreed spec (paths, tag, status codes, A-decisions, examples);
+`/contract-change` is the only command that changes an existing contract, and every change it applies passes its
+checks (lint, oasdiff, version, generated code, changelog). A small change needs no new spec work (phase 1 still
+checks its spec impact and proposes any spec edit for your approval), so `/contract-change` handles it alone.
+
 ### `/example-map` — write a feature spec
 
 File: [example-map.md](.claude/commands/example-map.md). Tools: Read, Glob, Grep, Write.

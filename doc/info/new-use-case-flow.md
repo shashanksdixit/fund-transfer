@@ -121,6 +121,8 @@ flowchart TD
     S8 --> finish
 ```
 
+Which command designs and which changes the contract: see [README: Which command changes the contract?](../../README.md#which-command-changes-the-contract).
+
 ## Notes
 
 | Note | Step | Stops at | Decide |
