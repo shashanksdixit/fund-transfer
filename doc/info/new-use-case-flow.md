@@ -55,6 +55,8 @@ flowchart TD
     S4["4 · /contract-change ‹slug› apply doc/api/proposals/‹slug›.md"]:::cmd
     N4["Note 4 · phase 1 predicts · phase 2 checks"]:::note
     G4{"Phase 1 OK?<br/>MINOR · no conflict ·<br/>prediction concrete enough to fail"}:::decision
+    V4["Versioning decision (outside this flow):<br/>avoid the break (expand-contract) or plan /v2"]:::human
+    NV4["Note V4 · MAJOR: see README, When a change is MAJOR"]:::note
     M4{"oasdiff = prediction?"}:::decision
     A4["Reply: accept ‹classification›: ‹reason›<br/>or stop<br/>(a MAJOR change is never accepted here)"]:::human
     C4{"Generated Java = prediction?"}:::decision
@@ -93,7 +95,10 @@ flowchart TD
     W3 --> S4
     S4 -.- N4
     S4 --> G4
-    G4 -->|"no: refresh the proposal"| S3
+    G4 -->|"no: prediction too vague"| S4
+    G4 -->|"no: conflict or wrong classification"| S3
+    G4 -->|"no: MAJOR because of the requirement"| V4
+    V4 -.- NV4
     G4 -->|"yes: reply go"| M4
     M4 -->|"no"| A4
     A4 --> C4
@@ -132,6 +137,7 @@ Which command designs and which changes the contract: see [README: Which command
 | 3 | 3 · `/api-spec` | summary → design decisions (next free A-ID …) + mapping table → proposal | reuse existing A-decisions (A16 errors, id formats) · the contract checks shape only · one status code and code per reason · expected classification: MINOR for a new operation |
 | TAG | 3 · tag of the new operation | - | New tag → new generated interface + own controller → build stays green. Same tag → `TransfersApi` gains a method → `TransferController` stops compiling (no default methods) → commit the contract together with the implementation. |
 | 4 | 4 · `/contract-change` | Phase 1 = classification, conflict check (e.g. D13 no balance), prediction (oasdiff rules + levels, generated code per file). Phase 2 = Spectral 0 errors · oasdiff against main · compile · changelog entry with Prediction line · hand-over to `/atdd`. | - |
+| V4 | 4 · Phase 1 OK? (MAJOR) | - | The requirement itself is breaking, so a refreshed proposal cannot fix it. First try to avoid the break (expand-contract: the new form as a MINOR change, the old form removed only in a planned major version); otherwise humans decide the versioning with the stakeholders (D-decision, `/v2` next to v1, deprecation). See [README: When a change is MAJOR](../../README.md#when-a-change-is-major); no command supports this yet (backlog T23). |
 | 5 | 5 · `/atdd` | analysis → plan (reply `go`) → result | Given state built through the API · expected values from spec + contract · harness changes (new driver, clock from this spec) · approve any `pom.xml` change explicitly. RED tests are not committed alone: they are committed with the implementation that makes them green. |
 | CAN | 5 · RED for the right reason? | - | green on arrival → canary: change one expected value, see it fail, restore byte-for-byte. |
 | 6 | 6 · `/tdd` | diagnosis + test list → reply `go` | Cycles RED → GREEN → REFACTOR · production canaries for green-on-arrival tests · never change a test expectation to get green · Claude never commits. |
