@@ -375,6 +375,39 @@ Commands that "wait" end their reply and do nothing until you answer.
 checks (lint, oasdiff, version, generated code, changelog). A small change needs no new spec work (phase 1 still
 checks its spec impact and proposes any spec edit for your approval), so `/contract-change` handles it alone.
 
+### When a change is MAJOR
+
+A requirement that can only be met by breaking a client that works today (see
+[Contract versioning](#contract-versioning)) is not a contract edit but a versioning decision.
+
+**Step 1 — avoid the break if you can (expand-contract).** Add the new form first as a MINOR change, let clients
+move to it, and remove the old form only in a planned major version:
+- a new request field becomes optional with a documented default, instead of required;
+- a renamed or reshaped field is added next to the old one, which is marked `deprecated: true` and still filled;
+- a different behaviour gets a new operation, and the old operation keeps its behaviour.
+
+| Requirement | Breaking way | Non-breaking way |
+|-------------|--------------|------------------|
+| Every transfer records its `channel` | new **required** request field `channel` | optional `channel`, documented default (e.g. `UNKNOWN`) when absent |
+| Rename `destinationAccountId` to `targetAccountId` | rename the request field | add `targetAccountId`, make `destinationAccountId` optional and `deprecated: true`; a request carries exactly one of the two |
+| Transfers can be scheduled for a later date | change what `POST /transfers` does | a new operation (e.g. `POST /scheduled-transfers`); `POST /transfers` stays immediate |
+
+**Step 2 — if the break is needed: a versioning decision.** Humans decide it with the stakeholders (the clients'
+owners), not a command:
+- **Decision in the spec:** a D-decision (next free D-ID) that says why the break is needed and how long the old
+  version keeps running.
+- **Major version in the path:** `/v2/...` next to the current paths, so v1 and v2 run side by side.
+- **v2 is a new inbound adapter on the same use case:** a new generated interface (its own tag) and its own
+  controller that map v2 DTOs to the same command and result; the application and domain do not know the versions.
+- **Deprecation of v1:** `deprecated: true` on the v1 operations, `Deprecation` and `Sunset` response headers, a
+  published timeline, and v1 usage measured before v1 is removed.
+- **v1 acceptance tests stay green** for the whole transition; v2 gets its own acceptance and contract tests.
+- **Changelog:** an entry for the new major version in [doc/api/changelog.md](doc/api/changelog.md).
+
+**The tooling does not support this yet.** `/contract-change` stops at MAJOR and has no path to continue, and
+whether v1 and v2 live in one contract file or two is open (backlog T23). Decide that at the first real MAJOR
+requirement, then extend the commands.
+
 ### `/example-map` — write a feature spec
 
 File: [example-map.md](.claude/commands/example-map.md). Tools: Read, Glob, Grep, Write.
