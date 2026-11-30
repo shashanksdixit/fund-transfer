@@ -5,9 +5,6 @@ The flow for adding a feature to the fund-transfer project with the Claude Code 
 R, D and Q IDs continue across all specs in `doc/spec/`, A-IDs after the highest one in the contract; the commands
 report the next free ID (e.g. after R8, D26 and no Q, a new spec starts at R9, D27, Q1).
 
-**Edit it:** this file is the single source of the diagram. Edit the `mermaid` block below and check it in the
-VS Code Markdown preview (with Mermaid support); it renders on GitHub, and you can paste the block into
-https://mermaid.live to edit it visually.
 
 ## Legend
 
